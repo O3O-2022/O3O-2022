@@ -158,7 +158,7 @@ def build_stack():
         cx = (i % cols) * (cw + gap)
         cy = (i // cols) * (ch + gap)
         delay = i * 0.12
-        b.append(f'<g opacity="0"><animate attributeName="opacity" from="0" to="1" begin="{delay:.2f}s" dur="0.5s" fill="freeze"/>'
+        b.append(f'<g>'
                  f'<g transform="translate({cx:.1f},{cy})">{card(cw, ch, f"s{i}")}'
                  f'<rect x="20" y="26" width="48" height="48" rx="12" fill="{ACCENT}" fill-opacity="0.08"/>'
                  + (f'<text x="44" y="56" text-anchor="middle" font-size="17" font-weight="700" fill="{ACCENT}">Py</text>'
