@@ -171,7 +171,8 @@ def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
 # 원본 도트 아이콘의 색 (CSS 클래스로 칠함)
 ZIP_COLORS = {"paper": "#f3eddd", "hi": "#fdfbf3", "line": "#e4dbc0", "fold": "#b2a786", "shade": "#c8bfa6",
               "band": "#4a59da", "bandhi": "#7c89fd", "banddk": "#2d359f", "ink": "#1d2270", "letter": "#ffffff",
-              "spark1": "#ffffff", "spark2": "#7c89fd"}
+              "spark1": "#ffffff", "spark2": "#7c89fd",
+              "outline": "#2a2348"}  # 테두리: 남보라 (원본 띠 그림자와 같은 계열)
 ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
     "Z": [(0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (0, 4), (1, 4), (2, 4), (3, 4)],
     "I": [(0, 0), (1, 0), (2, 0), (1, 1), (1, 2), (1, 3), (0, 4), (1, 4), (2, 4)],
@@ -227,6 +228,11 @@ def build_logo(ox, oy, u, uid="z"):
     )
 
     # ── ZIP 파일 (원본 아이콘) ──
+    # 테두리: 실루엣을 한 칸씩 키워 뒤에 깔기 (흰 배경에서도 윤곽이 보이게)
+    def outline(*rects):
+        return "".join(px(c - 1, r - 1, w + 2, h + 2, "outline") for c, r, w, h in rects)
+    paper_ol = outline((8, 4, 12, 24), (8, 8, 15, 20), (20, 5, 1, 3), (21, 6, 1, 2), (22, 7, 1, 1))
+    band_ol = outline((5, 12, 22, 1), (4, 13, 24, 7), (5, 20, 22, 1))
     paper = (px(8, 4, 12, 24) + px(8, 8, 15, 20) + px(20, 5, 1, 3) + px(21, 6, 1, 2) + px(22, 7, 1, 1)
              + px(8, 4, 1, 24, "hi")
              + px(20, 4, 1, 1, "fold") + px(20, 5, 2, 1, "fold") + px(20, 6, 3, 1, "fold") + px(20, 7, 3, 1, "fold")
@@ -248,7 +254,7 @@ def build_logo(ox, oy, u, uid="z"):
     file_g = (f'<g class="fbm"{st(a(f"{uid}hop", 6, T_IDLE, "ease-in-out", True))}>'
               f'<g class="fb"{st(a(f"{uid}hit", .5, T_HIT, "ease-out"))}>'
               f'<g class="fbm"{st(a(f"{uid}drop", .6, T_DROP, "ease-out"))}>'
-              f'{write_clip}{paper}<g class="fb"{st(a(f"{uid}band", .35, T_BAND, "cubic-bezier(.2,.9,.3,1)"))}>{band}</g><g clip-path="url(#{uid}wr)">{letters}</g>{shine}{tab}</g></g></g>')
+              f'{write_clip}{paper_ol}{paper}<g class="fb"{st(a(f"{uid}band", .35, T_BAND, "cubic-bezier(.2,.9,.3,1)"))}>{band_ol}{band}</g><g clip-path="url(#{uid}wr)">{letters}</g>{shine}{tab}</g></g></g>')
 
     # ── 반짝이: + 와 × 도트, 가운데서 사방으로 ──
     def spark(kind, col, s):
