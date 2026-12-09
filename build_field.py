@@ -240,6 +240,12 @@ def build_logo(ox, oy, u):
     return body, css
 
 
+
+def build_zip_logo():
+    """팀 로고만 따로: 192×192, 배경 투명. 헤더와 같은 코드라 늘 같은 모양·움직임."""
+    body, css = build_logo(0, 0, 6)
+    return svg(192, body, "ZIP 팀 로고", css, w=192)
+
 # ─────────────── 헤더 ───────────────
 def build_header():
     W = HW
@@ -643,6 +649,7 @@ def main():
     total, weeks = contributions_public() or contributions()
     files = {"header.svg": build_header(), "roles.svg": build_roles(), "skills.svg": build_skills(),
              "title-repos.svg": build_title("03", "저장소"),
+             "zip-logo.svg": build_zip_logo(),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
              "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages([n for n in names if n in info]))}
     for i, (n, d, lang, st_, public) in enumerate(rows, 1):
         tag = "SOON" if not public else "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
