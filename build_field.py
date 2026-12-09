@@ -168,10 +168,33 @@ def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
 
 
 # ─────────────── 팀 로고 (ZIP) ───────────────
-# 원본 도트 아이콘의 색을 그대로 씀
-Z_PAPER, Z_HI, Z_LINE, Z_FOLD, Z_SHADE = "#f3eddd", "#fdfbf3", "#e4dbc0", "#b2a786", "#c8bfa6"
-Z_BAND, Z_BAND_HI, Z_BAND_DK, Z_INK = "#4a59da", "#7c89fd", "#2d359f", "#1d2270"
-Z_TWILL, Z_NIGHT = "#414ec7", "#1b1832"   # 천 무늬, 밤색 배경 (인트로 영상에서 뽑음)
+# 색은 테마로 분리: 그림 코드는 하나, 색 조합만 바꿔 끼움 (CSS 클래스로 칠함)
+ZIP_KEYS = ["paper", "hi", "line", "fold", "shade", "band", "bandhi", "banddk", "ink", "letter",
+            "fabric", "twill", "channel", "stitch", "night", "spark1", "spark2"]
+ZIP_THEMES = {
+    # 원본: 팀 아이콘·인트로 영상에서 뽑은 색
+    "original": ["#f3eddd", "#fdfbf3", "#e4dbc0", "#b2a786", "#c8bfa6", "#4a59da", "#7c89fd", "#2d359f", "#1d2270",
+                 "#ffffff", "#4a59da", "#414ec7", "#2d359f", "#7c89fd", "#1b1832", "#ffffff", "#7c89fd"],
+    # 초록: 이 프로필(아바타) 색 — 흰 후드 종이, 라임 띠, 초록 천
+    "green": ["#eef1f0", "#ffffff", "#cdd6d4", "#8ea39f", "#b7c4c1", "#d6e93a", "#eaf57d", "#a3b623", "#a3b623",
+              "#121618", "#4caf3c", "#43a035", "#2c7429", "#93d266", "#121618", "#d6e93a", "#eef1f0"],
+    # 다크: 어두운 README용 무채색
+    "dark": ["#e6edf3", "#ffffff", "#c3ccd5", "#7d8590", "#a5b0bb", "#2f81f7", "#79b8ff", "#1f5fbf", "#0b3a82",
+             "#ffffff", "#30363d", "#2a3038", "#161b22", "#6e7681", "#0d1117", "#ffffff", "#79b8ff"],
+    # 라이트: 밝은 README용 — 종이는 살짝 어둡게, 테두리 그림자 진하게
+    "light": ["#eef1f4", "#ffffff", "#cdd5dd", "#6e7781", "#9aa4ae", "#0969da", "#54aeff", "#0550ae", "#033d8b",
+              "#ffffff", "#d0d7de", "#c5cdd5", "#8c959f", "#ffffff", "#f6f8fa", "#0969da", "#8c959f"],
+}
+
+
+def zip_palette_css(uid, theme):
+    def block(name):
+        return "".join(f".{uid}-{k}{{fill:{v}}}" for k, v in zip(ZIP_KEYS, ZIP_THEMES[name]))
+    if theme == "auto":  # 보는 사람의 라이트/다크 설정을 따라감
+        return block("dark") + "@media (prefers-color-scheme:light){" + block("light") + "}"
+    return block(theme)
+
+
 ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
     "Z": [(0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (0, 4), (1, 4), (2, 4), (3, 4)],
     "I": [(0, 0), (1, 0), (2, 0), (1, 1), (1, 2), (1, 3), (0, 4), (1, 4), (2, 4)],
@@ -179,7 +202,7 @@ ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
 }
 
 
-def build_logo(ox, oy, u, uid="z"):
+def build_logo(ox, oy, u, uid="z", theme="original", keep_disk=False):
     """팀 인트로 영상을 따라 만든 로고. 32×32 도트 격자, 한 칸 u px, (ox, oy)는 왼쪽 위.
 
     흐름: 남색 도트 원 안의 파란 천 → 지퍼 손잡이가 흔들리며 내려감 → V자로 벌어지고 천이 날아감
@@ -193,23 +216,25 @@ def build_logo(ox, oy, u, uid="z"):
     def Y(r):
         return oy + r * u
 
-    def px(c, r, w=1, h=1, fill=Z_PAPER, extra=""):
-        return f'<rect x="{X(c):g}" y="{Y(r):g}" width="{w * u:g}" height="{h * u:g}" fill="{fill}"{extra}/>'
+    def px(c, r, w=1, h=1, fill="paper", extra=""):
+        return f'<rect x="{X(c):g}" y="{Y(r):g}" width="{w * u:g}" height="{h * u:g}" class="{uid}-{fill}"{extra}/>'
 
     cx, cy = X(16), Y(16)
     crisp = ' shape-rendering="crispEdges"'
     # 시간표 (초)
     T_TILE, T_PULL, T_OPEN, T_RISE, T_WRITE, T_HIT = .15, .45, 1.15, 1.55, 2.25, 3.15
     T_IDLE = 5.2
+    T_OUT = 3.75
 
     # 도트 원 (원 모양 클립)
     rows = ""
     for r in range(32):
         hw = int(math.sqrt(max(0, 16 ** 2 - (r + .5 - 16) ** 2)) + .35)
         if hw:
-            rows += px(16 - hw, r, 2 * hw, 1, Z_NIGHT)
+            rows += px(16 - hw, r, 2 * hw, 1, "night")
     css = (
         f"@keyframes {uid}iris{{from{{transform:scale(0)}}}}"
+        f"@keyframes {uid}out{{from{{transform:none}}to{{transform:scale(0)}}}}"
         # 손잡이: 위에서 끝까지 내려가며 흔들리고, 다 내려가면 사라짐
         f"@keyframes {uid}pull{{0%{{opacity:1;transform:translateY(0)}}88%{{opacity:1;transform:translateY({29 * u}px)}}"
         f"100%{{opacity:0;transform:translateY({31 * u}px)}}}}"
@@ -245,20 +270,20 @@ def build_logo(ox, oy, u, uid="z"):
     # 천 한쪽 (side=-1 왼쪽, +1 오른쪽). 대각선 체크 무늬 + 가운데 짙은 홈 + 점선 바느질 + 지퍼 이빨
     def half(side):
         c0 = 0 if side < 0 else 16
-        g = px(c0, -2, 16, 36, Z_BAND)
+        g = px(c0, -2, 16, 36, "fabric")
         for r in range(-2, 34):          # 대각선 체크 무늬 (원본 천 질감)
             for c in range(c0, c0 + 16):
                 if (c + r) % 4 == 0 and (c - r) % 2 == 0:
-                    g += px(c, r, 1, 1, Z_TWILL)
-        g += px(14.2 if side < 0 else 16, -2, 1.8, 36, Z_BAND_DK)        # 가운데 홈
+                    g += px(c, r, 1, 1, "twill")
+        g += px(14.2 if side < 0 else 16, -2, 1.8, 36, "channel")        # 가운데 홈
         sx = 12.6 if side < 0 else 18.9
         for r in range(-2, 34, 2):                                          # 바느질 점선
-            g += px(sx, r + .2, .5, 1.1, Z_BAND_HI)
+            g += px(sx, r + .2, .5, 1.1, "stitch")
         for k in range(-3, 43):                                             # 지퍼 이빨
             r = k * .8
             if (k % 2 == 0) == (side < 0):
                 tx = 15.1 if side < 0 else 15.6
-                g += px(tx, r, 1.3, .45, Z_HI) + px(tx, r + .4, 1.3, .4, Z_SHADE)
+                g += px(tx, r, 1.3, .45, "hi") + px(tx, r + .4, 1.3, .4, "shade")
         return g
 
     pivot = f"transform-origin:{cx:g}px {Y(36):g}px"
@@ -270,35 +295,38 @@ def build_logo(ox, oy, u, uid="z"):
               + halves.replace('<g opacity="0"', "<g") + "</g>")
     # 손잡이: 몸통 + 흔들리는 고리
     pull = (f'<g opacity="0"{st(a(f"{uid}pull", T_OPEN - T_PULL + .15, T_PULL, "cubic-bezier(.55,0,.35,1)"))}>'
-            f'{px(14.8, -.6, 2.4, 2.4, Z_FOLD)}{px(15.2, -.4, 1.6, 1.8, Z_PAPER)}'
+            f'{px(14.8, -.6, 2.4, 2.4, "fold")}{px(15.2, -.4, 1.6, 1.8, "paper")}'
             f'<g class="fb" style="transform-origin:{X(16):g}px {Y(1.7):g}px;animation:{uid}swing .7s ease-in-out {T_PULL:.2f}s 1 both">'
-            f'{px(15.3, 1.7, 1.4, 3.4, Z_FOLD)}{px(15.55, 1.9, .9, 2.3, Z_HI)}{px(15.7, 4.1, .6, .6, Z_BAND_DK)}</g></g>')
+            f'{px(15.3, 1.7, 1.4, 3.4, "fold")}{px(15.55, 1.9, .9, 2.3, "hi")}{px(15.7, 4.1, .6, .6, "channel")}</g></g>')
     # 아이리스 인: 도트 원이 계단처럼 열리며 등장 (영상 끝의 아이리스 아웃을 거꾸로)
     iris = (f'<clipPath id="{uid}iris"><circle cx="{cx:g}" cy="{cy:g}" r="{17 * u:g}" class="fb"'
             f'{st(a(f"{uid}iris", .45, T_TILE, "steps(7,end)"))}/></clipPath>')
+    disk = rows if keep_disk else (
+        f'<g class="fb" transform="translate({cx:g} {cy:g}) scale(0)"'
+        f'{st(a(f"{uid}out", .5, T_OUT, "steps(6,end)"))}>{rows}</g>')
     tile = (f'{iris}<g clip-path="url(#{uid}iris)">'
-            f'<clipPath id="{uid}circ">{rows}</clipPath>{rows}'
+            f'<clipPath id="{uid}circ">{rows}</clipPath>{disk}'
             f'<g clip-path="url(#{uid}circ)">{halves}{pull}</g></g>')
 
     # ── ZIP 파일 (원본 아이콘) ──
     paper = (px(8, 4, 12, 24) + px(8, 8, 15, 20) + px(20, 5, 1, 3) + px(21, 6, 1, 2) + px(22, 7, 1, 1)
-             + px(8, 4, 1, 24, Z_HI)
-             + px(20, 4, 1, 1, Z_FOLD) + px(20, 5, 2, 1, Z_FOLD) + px(20, 6, 3, 1, Z_FOLD) + px(20, 7, 3, 1, Z_FOLD)
-             + px(23, 8, 1, 19, Z_SHADE) + px(9, 27, 15, 1, Z_SHADE)
-             + px(10, 8, 7, 1, Z_LINE) + px(10, 10, 4, 1, Z_LINE) + px(10, 23, 6, 1, Z_LINE) + px(10, 25, 10, 1, Z_LINE))
-    band = px(5, 12, 22, 1, Z_BAND_HI) + px(4, 13, 24, 7, Z_BAND) + px(5, 20, 22, 1, Z_BAND_DK)
+             + px(8, 4, 1, 24, "hi")
+             + px(20, 4, 1, 1, "fold") + px(20, 5, 2, 1, "fold") + px(20, 6, 3, 1, "fold") + px(20, 7, 3, 1, "fold")
+             + px(23, 8, 1, 19, "shade") + px(9, 27, 15, 1, "shade")
+             + px(10, 8, 7, 1, "line") + px(10, 10, 4, 1, "line") + px(10, 23, 6, 1, "line") + px(10, 25, 10, 1, "line"))
+    band = px(5, 12, 22, 1, "bandhi") + px(4, 13, 24, 7, "band") + px(5, 20, 22, 1, "banddk")
     letters = ""
     for ch, c0 in [("Z", 9), ("I", 14), ("P", 18)]:
         cells = ZIP_GLYPHS[ch]
-        letters += "".join(px(c0 + c, 15 + r + 1, 1, 1, Z_INK) for c, r in cells)
-        letters += "".join(px(c0 + c, 15 + r, 1, 1, "#ffffff") for c, r in cells)
+        letters += "".join(px(c0 + c, 15 + r + 1, 1, 1, "ink") for c, r in cells)
+        letters += "".join(px(c0 + c, 15 + r, 1, 1, "letter") for c, r in cells)
     write_clip = (f'<clipPath id="{uid}wr"><rect x="{X(4):g}" y="{Y(12):g}" width="{24 * u:g}" height="{10 * u:g}" class="fl"'
                   f'{st(a(f"{uid}write", .85, T_WRITE, "linear"))}/></clipPath>')
     shine = (f'<clipPath id="{uid}bc">{px(4, 13, 24, 7)}</clipPath>'
              f'<g clip-path="url(#{uid}bc)"><rect x="{X(1):g}" y="{Y(12):g}" width="{2 * u:g}" height="{9 * u:g}" '
              f'fill="#ffffff" opacity=".35"{st(a(f"{uid}shine", 6, T_IDLE - .6, "ease-in-out", True))}/></g>')
     tab = (f'<g class="fb" opacity="0"{st(a(f"{uid}tab", .85, T_WRITE, "cubic-bezier(.4,0,.6,1)"))}>'
-           f'{px(2.4, 11, 1, 10, Z_HI)}{px(3.4, 11, 1, 10, Z_SHADE)}{px(2.4, 21, 2, 3, Z_FOLD)}</g>')
+           f'{px(2.4, 11, 1, 10, "hi")}{px(3.4, 11, 1, 10, "shade")}{px(2.4, 21, 2, 3, "fold")}</g>')
     file_g = (f'<g class="fbm"{st(a(f"{uid}hop", 6, T_IDLE, "ease-in-out", True))}>'
               f'<g class="fb"{st(a(f"{uid}hit", .5, T_HIT, "ease-out"))}>'
               f'<g class="fb"{st(a(f"{uid}rise", .7, T_RISE, "ease-out"))}>'
@@ -310,7 +338,7 @@ def build_logo(ox, oy, u, uid="z"):
             cells = [(0, -1), (0, 0), (0, 1), (-1, 0), (1, 0)]
         else:
             cells = [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)]
-        return "".join(f'<rect x="{cx + (c - .5) * s:g}" y="{cy + (r - .5) * s:g}" width="{s:g}" height="{s:g}" fill="{col}"/>'
+        return "".join(f'<rect x="{cx + (c - .5) * s:g}" y="{cy + (r - .5) * s:g}" width="{s:g}" height="{s:g}" class="{uid}-{col}"/>'
                        for c, r in cells)
     sparks = ""
     n = 12
@@ -322,7 +350,7 @@ def build_logo(ox, oy, u, uid="z"):
                 f"1%{{opacity:1}}"
                 f"35%{{opacity:1;transform:translate({dx * .8:.1f}px,{dy * .8:.1f}px) scale(1.1)}}"
                 f"100%{{opacity:0;transform:translate({dx:.1f}px,{dy:.1f}px) scale(.3)}}}}")
-        col = "#ffffff" if i % 2 else Z_BAND_HI
+        col = "spark1" if i % 2 else "spark2"
         sparks += (f'<g opacity="0" class="fb"{st(a(f"{uid}sp{i}", .9, T_HIT + .02 * (i % 3), "cubic-bezier(.1,.8,.3,1)"))}>'
                    f'{spark("+" if i % 3 else "x", col, u * .55)}</g>')
     # 쉬는 동안 가끔 반짝 (원 둘레 세 군데)
@@ -330,15 +358,16 @@ def build_logo(ox, oy, u, uid="z"):
     for i, (c, r) in enumerate([(27, 6), (4.5, 22), (25, 27)]):
         twinkles += (f'<g transform="translate({(c - 16) * u:g} {(r - 16) * u:g})"><g class="fb" opacity="0"'
                      f'{st(a(f"{uid}tw", 6, T_IDLE + .9 + i * .35, "ease-in-out", True))}>'
-                     f'{spark("+", "#ffffff" if i % 2 else Z_BAND_HI, u * .45)}</g></g>')
+                     f'{spark("+", "spark1" if i % 2 else "spark2", u * .45)}</g></g>')
     body = f'<g{crisp}>{tile}{file_g}{sparks}{twinkles}</g>'
-    return body, css
+    return body, css + zip_palette_css(uid, theme)
 
 
-def build_zip_logo():
-    """팀 로고만 따로: 192×192, 배경 투명. 헤더와 같은 코드라 늘 같은 모양·움직임."""
-    body, css = build_logo(0, 0, 6)
+def build_zip_logo(theme="original"):
+    """팀 로고만 따로: 192×192. 등장 연출이 끝나면 원판이 닫혀 로고만 남음(배경 투명)."""
+    body, css = build_logo(0, 0, 6, theme=theme)
     return svg(192, body, "ZIP 팀 로고", css, w=192)
+
 
 # ─────────────── 헤더 ───────────────
 def build_header():
@@ -373,7 +402,7 @@ def build_header():
                  f'stroke-width="{2 if i % 2 else 3}" stroke-linecap="round" opacity="0"'
                  f'{st(a(f"zp{i}", 9, .1 + i * .06, "linear", True))}/>')
     # 팀 로고 (ZIP 파일): 떨어지고 → 지퍼가 열리고 → ZIP 띠가 튀어나옴
-    logo, lcss = build_logo(620, 20, 5, uid="h")
+    logo, lcss = build_logo(620, 20, 5, uid="h", theme="green", keep_disk=True)
     css += lcss
     # 테이프: 오른쪽에서 튕기듯 들어와 흐름
     tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
@@ -743,7 +772,8 @@ def main():
     total, weeks = contributions_public() or contributions()
     files = {"header.svg": build_header(), "roles.svg": build_roles(), "skills.svg": build_skills(),
              "title-repos.svg": build_title("03", "저장소"),
-             "zip-logo.svg": build_zip_logo(),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
+             "zip-logo.svg": build_zip_logo("original"),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
+             **{f"zip-logo-{t}.svg": build_zip_logo(t) for t in ("green", "dark", "light", "auto")},
              "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages([n for n in names if n in info]))}
     for i, (n, d, lang, st_, public) in enumerate(rows, 1):
         tag = "SOON" if not public else "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
