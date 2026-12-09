@@ -38,17 +38,25 @@ REPOS = [
 ]
 
 # ── 색: 프로필 사진에서 뽑음 ──
-#   후드의 밝은 회색 → 바탕, 콘크리트 벽의 청회색 → 상자·글자, 초록 머리 → 강조 하나, 노란 태그 → 목표 깃발만
-GROUND = "#eceeef"
-TOP = "#f8f9f9"
-LEFT = "#d4d9dc"
-RIGHT = "#b6bec4"
-EDGE = "#7c858c"
-INK = "#2b3237"
-SUB = "#4a545b"
-NOTE = "#5f6a72"
-MOSS = "#3f7a34"      # 머리색 (강조)
-TAG = "#a9bb3f"       # 노란 태그 (목표 깃발)
+#   배경 콘크리트의 짙은 청록 → 바탕, 초록 머리 → 주 강조, 가슴 태그 → 노란 연두,
+#   피부·볼 → 따뜻한 보조색, 후드 → 밝은 중립색
+GROUND = "#263034"     # 짙은 청록 (사진 배경)
+PANEL = "#2f3a3f"
+FLOOR = "#3e4b52"
+EDGE = "#1a2124"
+HOOD = "#e6eaea"       # 후드 흰색
+STEEL = "#8fa6b0"      # 청회색
+GREEN = "#5aa844"      # 초록 머리
+GREEN_DK = "#3d7a31"
+LIME = "#c8d84c"       # 가슴 태그
+SKIN = "#efc9b5"       # 피부
+BLUSH = "#e39a8e"      # 볼
+INK = "#f2f5f5"
+SUB = "#bfccd1"
+NOTE = "#97a9b0"
+MOSS = GREEN
+TAG = LIME
+TOP, LEFT, RIGHT = HOOD, "#c3cacc", "#a3acaf"
 FONT = "Pretendard,'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif"
 
 
@@ -99,15 +107,15 @@ def iso(x, y, z):
 
 # 레벨: (x, y, z, 가로, 세로, 높이)  — 단위는 그리드 칸
 BOXES = [
-    (0, 0, 0, 12, 7, 0.35),        # 바닥
-    (0, 0, 0.35, 5, 0.5, 2.2),     # 뒤쪽 벽
-    (1, 1.5, 0.35, 3, 3, 0.9),     # 스폰 단
-    (4, 2.3, 0.35, 0.7, 1.6, 0.6), # 계단 1
-    (4.7, 2.3, 0.35, 0.7, 1.6, 1.05),  # 계단 2
-    (5.4, 1.8, 0.35, 2.6, 2.6, 1.5),   # 가운데 단
-    (8.2, 0.3, 0.35, 0.9, 0.9, 3.0),   # 기둥 (시야 가림)
-    (9.4, 1.6, 0.35, 2, 2.8, 2.2), # 목표 단
-    (0.4, 5.2, 0.35, 2, 1.2, 0.5), # 낮은 엄폐물
+    (0, 0, 0, 12, 7, 0.35, FLOOR),         # 바닥
+    (0, 0, 0.35, 5, 0.5, 2.2, STEEL),      # 뒤쪽 벽
+    (1, 1.5, 0.35, 3, 3, 0.9, GREEN),      # 스폰 단
+    (4, 2.3, 0.35, 0.7, 1.6, 0.6, HOOD),   # 계단 1
+    (4.7, 2.3, 0.35, 0.7, 1.6, 1.05, HOOD),  # 계단 2
+    (5.4, 1.8, 0.35, 2.6, 2.6, 1.5, HOOD),   # 가운데 단
+    (8.2, 0.3, 0.35, 0.9, 0.9, 3.0, BLUSH),  # 기둥 (시야 가림)
+    (9.4, 1.6, 0.35, 2, 2.8, 2.2, LIME),   # 목표 단
+    (0.4, 5.2, 0.35, 2, 1.2, 0.5, SKIN),   # 낮은 엄폐물
 ]
 # 플레이어 동선 (박스 윗면 위)
 ROUTE = [(2.5, 3.0, 1.25), (4.35, 3.1, 0.95), (5.05, 3.1, 1.4), (6.7, 3.1, 1.85),
@@ -118,7 +126,7 @@ def build_header():
     W, H = 976, 280
     # 투영 후 범위를 오른쪽 영역에 맞춤
     pts = []
-    for x, y, z, w, d, h in BOXES:
+    for x, y, z, w, d, h, _ in BOXES:
         for cx in (x, x + w):
             for cy in (y, y + d):
                 for cz in (z, z + h):
@@ -140,21 +148,22 @@ def build_header():
 
     out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>']
     # 바닥 칸 선 (실제 그리드 단위)
-    fx, fy, fz, fw, fd, fh = BOXES[0]
+    fx, fy, fz, fw, fd, fh, _ = BOXES[0]
     top = fz + fh
     for gx in range(1, fw):
         (a, b), (c, d) = P(gx, 0, top), P(gx, fd, top)
-        out.append(f'<line x1="{a:.1f}" y1="{b:.1f}" x2="{c:.1f}" y2="{d:.1f}" stroke="{EDGE}" stroke-opacity="0.22"/>')
+        out.append(f'<line x1="{a:.1f}" y1="{b:.1f}" x2="{c:.1f}" y2="{d:.1f}" stroke="{GROUND}" stroke-opacity="0.45"/>')
     for gy in range(1, fd):
         (a, b), (c, d) = P(0, gy, top), P(fw, gy, top)
-        out.append(f'<line x1="{a:.1f}" y1="{b:.1f}" x2="{c:.1f}" y2="{d:.1f}" stroke="{EDGE}" stroke-opacity="0.22"/>')
+        out.append(f'<line x1="{a:.1f}" y1="{b:.1f}" x2="{c:.1f}" y2="{d:.1f}" stroke="{GROUND}" stroke-opacity="0.45"/>')
     # 상자: 뒤에서 앞으로
     order = [BOXES[0]] + sorted(BOXES[1:], key=lambda b: (b[0] + b[2] / 2) + (b[1] + b[3] / 2))
-    for i, (x, y, z, w, d, h) in enumerate(order):
+    for i, (x, y, z, w, d, h, col) in enumerate(order):
+        t_, l_, r_ = tone(col)
         g = []
-        g.append(poly([P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)], LEFT))
-        g.append(poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)], RIGHT))
-        g.append(poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], TOP))
+        g.append(poly([P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)], l_))
+        g.append(poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)], r_))
+        g.append(poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], t_))
         out.append("".join(g))
         if i == 0:
             # 바닥 위 칸 선을 바닥 윗면 위에 다시 그림
@@ -162,21 +171,20 @@ def build_header():
     # 동선
     rp = [P(*r) for r in ROUTE]
     path = "M" + " L".join(f"{a:.1f},{b:.1f}" for a, b in rp)
-    out.append(f'<path id="route" d="{path}" fill="none" stroke="{MOSS}" stroke-width="1.6" '
+    out.append(f'<path id="route" d="{path}" fill="none" stroke="{HOOD}" stroke-width="1.8" '
                f'stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round"/>')
     # 스폰 표시와 목표 깃발
     sx, sy = rp[0]
     out.append(f'<ellipse cx="{sx:.1f}" cy="{sy:.1f}" rx="{0.42*s*C30:.1f}" ry="{0.42*s*S30:.1f}" '
-               f'fill="none" stroke="{MOSS}" stroke-width="1.4"/>')
+               f'fill="none" stroke="{HOOD}" stroke-width="1.6"/>')
     gx, gy = rp[-1]
-    out.append(f'<line x1="{gx:.1f}" y1="{gy:.1f}" x2="{gx:.1f}" y2="{gy-30:.1f}" stroke="{INK}" stroke-width="1.4"/>'
-               f'<path d="M{gx:.1f},{gy-30:.1f} l14,4.5 l-14,4.5 Z" fill="{TAG}" stroke="{INK}" stroke-width=".6"/>')
+    out.append(f'<line x1="{gx:.1f}" y1="{gy:.1f}" x2="{gx:.1f}" y2="{gy-30:.1f}" stroke="{HOOD}" stroke-width="1.6"/>'
+               f'<path d="M{gx:.1f},{gy-30:.1f} l14,4.5 l-14,4.5 Z" fill="{BLUSH}"/>')
     # 플레이어 (캡슐) — 동선을 따라 천천히 이동, 동작 줄이기 설정이면 멈춤
     out.append(f'<style>.pl{{offset-path:path("{path}");offset-rotate:0deg;animation:walk 9s linear infinite}}'
                f'@keyframes walk{{0%,8%{{offset-distance:0%}}88%,100%{{offset-distance:100%}}}}'
                f'@media (prefers-reduced-motion:reduce){{.pl{{animation:none}}}}</style>'
-               f'<g class="pl"><rect x="-4.5" y="-17" width="9" height="17" rx="4.5" fill="{MOSS}"/>'
-               f'<rect x="-4.5" y="-17" width="9" height="17" rx="4.5" fill="none" stroke="{INK}" stroke-opacity=".35"/></g>')
+               f'<g class="pl"><rect x="-5" y="-19" width="10" height="19" rx="5" fill="{LIME}" stroke="{EDGE}" stroke-width=".8"/></g>')
     # 주석 (선 + 짧은 글)
     def note(px, py, dx, dy, text, anchor="start"):
         tx, ty = px + dx, py + dy
@@ -191,7 +199,9 @@ def build_header():
     out.append(note(px_, py_, 20, -14, "시야 가림"))
     # 왼쪽 글
     out.append(f'<text x="44" y="126" font-size="40" font-weight="700" fill="{INK}" letter-spacing="-0.8">{NAME}</text>'
-               f'<text x="46" y="162" font-size="17" fill="{SUB}">게임 개발 · 3D 모델링 · 레벨 디자인</text>'
+               f'<rect x="46" y="140" width="38" height="4" fill="{GREEN}"/><rect x="84" y="140" width="14" height="4" fill="{LIME}"/>'
+               f'<rect x="98" y="140" width="8" height="4" fill="{BLUSH}"/>'
+               f'<text x="46" y="174" font-size="17" fill="{SUB}">게임 개발 · 3D 모델링 · 레벨 디자인</text>'
                f'<text x="46" y="244" font-size="13" fill="{NOTE}">그레이박스 레벨 초안, 1칸 = 1m</text>')
     body = "\n".join(out)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
@@ -199,6 +209,21 @@ def build_header():
             f'{body}\n</svg>\n')
 
 
+
+
+def shade(c, f):
+    """f>1 밝게, f<1 어둡게."""
+    r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+    if f >= 1:
+        r, g, b = (int(v + (255 - v) * (f - 1)) for v in (r, g, b))
+    else:
+        r, g, b = (int(v * f) for v in (r, g, b))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def tone(c):
+    """색 하나로 윗면·앞면·옆면."""
+    return shade(c, 1.12), c, shade(c, 0.78)
 
 
 def svg_doc(w, h, body, label):
@@ -264,7 +289,7 @@ def build_graph(total, weeks):
     def P(x, y, z):
         return ox + x * ax + y * bx, oy + x * ay + y * by - z
 
-    out.append(box_faces(P, -0.3, -0.3, -6, nw + 0.6, 7.6, 6))  # 받침
+    out.append(box_faces(P, -0.3, -0.3, -6, nw + 0.6, 7.6, 6, *tone(FLOOR)))  # 받침
     for di in range(7):
         for wi, w in enumerate(weeks):
             if di >= len(w):
@@ -272,7 +297,8 @@ def build_graph(total, weeks):
             date, n = w[di]
             h = 2 if n == 0 else 6 + 44 * (n / mx) ** 0.7
             if n == 0:
-                out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, sw=0.5))
+                out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, top="#52626a", left="#45535a",
+                                     right="#3a464c", sw=0.5))
             else:
                 lv = min(3, int(4 * (n / mx) ** 0.5))
                 out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, top=MOSS_RAMP[lv],
@@ -294,8 +320,9 @@ def build_graph(total, weeks):
     return svg_doc(W, H, "\n".join(out), f"최근 1년 기여 {total}회. 가장 긴 연속 {longest}일")
 
 
-MOSS_RAMP = ["#cfe0c3", "#9fc28e", "#6a9a55", MOSS]
-SIDE_RAMP = [("#b3c9a4", "#9ab68a"), ("#84aa71", "#6f975c"), ("#557f43", "#466c36"), ("#33652a", "#285221")]
+MOSS_RAMP = ["#4f8f3e", "#5aa844", "#93c24a", LIME]
+SIDE_RAMP = [(shade("#4f8f3e", .85), shade("#4f8f3e", .68)), (shade("#5aa844", .85), shade("#5aa844", .68)),
+             (shade("#93c24a", .85), shade("#93c24a", .68)), (shade(LIME, .85), shade(LIME, .68))]
 
 
 # ─────────────── 언어 비율 ───────────────
@@ -317,12 +344,12 @@ def build_langs(langs):
     top = langs[:5]
     rest = total - sum(v for _, v in top)
     parts = top + ([("기타", rest)] if rest > 0 else [])
-    shades = [MOSS, "#8a8880", "#a8a69f", "#c3c1ba", "#d6d4ce", "#e0ded9"]
+    shades = [GREEN, LIME, STEEL, SKIN, BLUSH, "#6b7c84"]
     x0, bw = 44, W - 88
     x = x0
     for i, (k, v) in enumerate(parts):
         w = bw * v / total
-        out.append(f'<rect x="{x:.1f}" y="46" width="{max(w - 2, 1):.1f}" height="10" fill="{shades[i]}"/>')
+        out.append(f'<rect x="{x:.1f}" y="44" width="{max(w - 2, 1):.1f}" height="12" rx="2" fill="{shades[i]}"/>')
         x += w
     lx = x0
     for i, (k, v) in enumerate(parts):
@@ -379,27 +406,64 @@ def build_thumb(name):
         return ox + a * s, oy + b * s
 
     out = [f'<rect width="{W}" height="{H}" rx="4" fill="{GROUND}"/>']
+    main = THUMB_COLORS.get(name, (STEEL, GREEN))
     order = [boxes[0]] + sorted(boxes[1:], key=lambda b: (b[0] + b[3] / 2) + (b[1] + b[4] / 2) + b[2] * 0.01)
     for b in order:
         x, y, z, w, d, h = b[:6]
-        if len(b) > 6:
-            out.append(box_faces(P, x, y, z, w, d, h, top="#9fc28e", left="#6a9a55", right=MOSS, sw=0.7))
+        if b is boxes[0]:
+            col = FLOOR
+        elif len(b) > 6:
+            col = main[1]
         else:
-            out.append(box_faces(P, x, y, z, w, d, h, sw=0.7))
+            col = main[0]
+        out.append(box_faces(P, x, y, z, w, d, h, *tone(col), sw=0.7))
     return svg_doc(W, H, "\n".join(out), name)
 
 
-SKILLS = [
-    ("3D 모델링 · 애니메이션", "Blender로 캐릭터와 소품을 만들고 움직임을 붙여요"),
-    ("레벨 디자인", "그레이박스로 공간과 동선을 먼저 짜보고 다듬어요"),
-    ("게임 기획", "시스템과 규칙을 문서로 정리해요"),
-    ("게임 개발", "Unity (C#), Unreal Engine (C++), 직접 만드는 엔진 (C++)"),
-    ("영상 편집", "만든 걸 트레일러나 작업 기록 영상으로 남겨요"),
+THUMB_COLORS = {  # (기본 물체, 강조 물체)
+    "Bidulgi-Engine": (STEEL, GREEN),
+    "MiSide-PeaceMode": (HOOD, BLUSH),
+    "AnimeFlow": (STEEL, LIME),
+    "PeoplePlayground-Korean": (SKIN, GREEN),
+    "Workspace-2.0": (GREEN, LIME),
+    "EtaCast": (GREEN, LIME),
+}
+
+
+SKILLS = [  # (분야, 설명 두 줄, 색)
+    ("3D 모델링·애니메이션", "Blender로 캐릭터와 소품을", "만들고 움직임을 붙여요", GREEN),
+    ("레벨 디자인", "그레이박스로 공간과 동선을", "먼저 짜보고 다듬어요", LIME),
+    ("게임 기획", "시스템과 규칙을", "문서로 정리해요", SKIN),
+    ("게임 개발", "Unity (C#) · Unreal (C++)", "직접 만드는 엔진 (C++)", STEEL),
+    ("영상 편집", "만든 걸 트레일러나", "작업 기록 영상으로 남겨요", BLUSH),
 ]
 
 
+def build_skills():
+    W, H = 976, 176
+    out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>']
+    n = len(SKILLS)
+    pad, gap = 20, 12
+    cw = (W - pad * 2 - gap * (n - 1)) / n
+    for i, (title, l1, l2, col) in enumerate(SKILLS):
+        x0 = pad + i * (cw + gap)
+        out.append(f'<rect x="{x0:.1f}" y="20" width="{cw:.1f}" height="{H-40}" rx="4" fill="{PANEL}"/>'
+                   f'<rect x="{x0:.1f}" y="20" width="{cw:.1f}" height="4" rx="2" fill="{col}"/>')
+        cx, cy, sc = x0 + 30, 62, 15
+
+        def P(x, y, z, cx=cx, cy=cy, sc=sc):
+            a, b = iso(x, y, z)
+            return cx + a * sc, cy + b * sc
+        out.append(box_faces(P, -0.6, -0.6, -0.6, 1.2, 1.2, 1.2, *tone(col), sw=0.8))
+        out.append(f'<text x="{x0+16:.1f}" y="108" font-size="15" font-weight="700" fill="{INK}">{escape(title)}</text>'
+                   f'<text x="{x0+16:.1f}" y="130" font-size="13" fill="{SUB}">{escape(l1)}</text>'
+                   f'<text x="{x0+16:.1f}" y="148" font-size="13" fill="{SUB}">{escape(l2)}</text>')
+    label = "하는 일: " + "; ".join(f"{t} - {a} {b}" for t, a, b, _ in SKILLS)
+    return svg_doc(W, H, "\n".join(out), label)
+
+
 def build_readme(rows):
-    skills = "\n".join(f"| {k} | {v} |" for k, v in SKILLS)
+    skills_alt = "하는 일: " + ", ".join(t for t, *_ in SKILLS)
     table = "\n".join(
         f'| <a href="https://github.com/{USER}/{n}"><img src="calm/thumb-{n}.svg" width="120" alt=""/></a> '
         f"| [{n}](https://github.com/{USER}/{n})<br/>{d} | {lang} | {stars} |" for n, d, lang, stars in rows)
@@ -409,9 +473,7 @@ def build_readme(rows):
 
 ### 하는 일
 
-| 분야 | 내용 |
-|---|---|
-{skills}
+<img src="calm/skills.svg" width="100%" alt="{skills_alt}"/>
 
 ### 저장소
 
@@ -440,7 +502,7 @@ def main():
              info.get(n, {}).get("language") or "", info.get(n, {}).get("stargazers_count", 0)) for n in names]
     OUT.mkdir(exist_ok=True)
     total, weeks = contributions()
-    files = {"header.svg": build_header(), "contrib.svg": build_graph(total, weeks),
+    files = {"header.svg": build_header(), "skills.svg": build_skills(), "contrib.svg": build_graph(total, weeks),
              "langs.svg": build_langs(languages(names))}
     for n in names:
         files[f"thumb-{n}.svg"] = build_thumb(n)
