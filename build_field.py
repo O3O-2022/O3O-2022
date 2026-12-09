@@ -169,8 +169,9 @@ def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
 
 # ─────────────── 팀 로고 (ZIP) ───────────────
 # 원본 도트 아이콘의 색을 그대로 씀
-Z_PAPER, Z_HI, Z_LINE, Z_FOLD, Z_SHADE = "#f5eee0", "#fffbf2", "#e4dbc0", "#b3aa86", "#c9c1a5"
-Z_BAND, Z_BAND_HI, Z_BAND_DK, Z_INK = "#4b5bdc", "#7f8bf0", "#2e37a0", "#1d2270"
+Z_PAPER, Z_HI, Z_LINE, Z_FOLD, Z_SHADE = "#f3eddd", "#fdfbf3", "#e4dbc0", "#b2a786", "#c8bfa6"
+Z_BAND, Z_BAND_HI, Z_BAND_DK, Z_INK = "#4a59da", "#7c89fd", "#2d359f", "#1d2270"
+Z_TWILL, Z_NIGHT = "#414ec7", "#1b1832"   # 천 무늬, 밤색 배경 (인트로 영상에서 뽑음)
 ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
     "Z": [(0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (0, 4), (1, 4), (2, 4), (3, 4)],
     "I": [(0, 0), (1, 0), (2, 0), (1, 1), (1, 2), (1, 3), (0, 4), (1, 4), (2, 4)],
@@ -178,67 +179,160 @@ ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
 }
 
 
-def build_logo(ox, oy, u):
-    """32×32 도트 격자, 한 칸 u px. (ox, oy)는 왼쪽 위."""
+def build_logo(ox, oy, u, uid="z"):
+    """팀 인트로 영상을 따라 만든 로고. 32×32 도트 격자, 한 칸 u px, (ox, oy)는 왼쪽 위.
+
+    흐름: 남색 도트 원 안의 파란 천 → 지퍼 손잡이가 흔들리며 내려감 → V자로 벌어지고 천이 날아감
+          → ZIP 파일이 기울어진 채 솟아오름 → 크림색 탭이 띠를 훑으며 ZIP을 써 넣고 튕겨 나감
+          → 파일이 찌그러지며 반짝이가 터짐 → 이후 가끔 깡충 + 띠에 빛.
+    모든 도형의 기본 상태는 '완성 화면'이라, 움직임을 끈 사람에게는 완성된 로고만 보입니다.
+    """
+    def X(c):
+        return ox + c * u
+
+    def Y(r):
+        return oy + r * u
+
     def px(c, r, w=1, h=1, fill=Z_PAPER, extra=""):
-        return (f'<rect x="{ox + c * u}" y="{oy + r * u}" width="{w * u}" height="{h * u}" fill="{fill}"{extra}/>')
+        return f'<rect x="{X(c):g}" y="{Y(r):g}" width="{w * u:g}" height="{h * u:g}" fill="{fill}"{extra}/>'
 
-    css = (
-        "@keyframes zdrop{0%{opacity:0;transform:translateY(-70px) scaleY(1.2) scaleX(.85)}"
-        "55%{opacity:1;transform:translateY(0) scaleY(.82) scaleX(1.12)}72%{transform:scaleY(1.06) scaleX(.96)}"
-        "86%{transform:scaleY(.98) scaleX(1.01)}100%{transform:none}}"
-        "@keyframes zhop{0%,78%,100%{transform:none}82%{transform:scaleY(.9) scaleX(1.07)}"
-        "88%{transform:translateY(-12px) scaleY(1.06) scaleX(.95)}94%{transform:translateY(0) scaleY(.94) scaleX(1.04)}"
-        "97%{transform:scaleY(1.02) scaleX(.99)}}"
-        f"@keyframes zpull{{0%{{transform:translateY(0)}}100%{{transform:translateY({7 * u}px)}}}}"
-        f"@keyframes zopenL{{to{{transform:translateX(-{u}px)}}}}@keyframes zopenR{{to{{transform:translateX({u}px)}}}}"
-        "@keyframes zgap{from{opacity:0;transform:scaleX(.2)}}"
-        "@keyframes zband{0%{opacity:0;transform:scaleX(.08) scaleY(.4)}45%{opacity:1;transform:scaleX(1.12) scaleY(.82)}"
-        "65%{transform:scaleX(.96) scaleY(1.1)}82%{transform:scaleX(1.02) scaleY(.98)}100%{transform:none}}"
-        "@keyframes zshine{0%{transform:translateX(0) skewX(-20deg)}18%,100%{transform:translateX(200px) skewX(-20deg)}}"
-    )
-    t0 = 1.0          # 파일이 떨어지는 시각
-    tz = t0 + .55     # 지퍼가 열리기 시작
-    tb = tz + .7      # 띠가 튀어나옴
+    cx, cy = X(16), Y(16)
     crisp = ' shape-rendering="crispEdges"'
+    # 시간표 (초)
+    T_TILE, T_PULL, T_OPEN, T_RISE, T_WRITE, T_HIT = .15, .45, 1.15, 1.55, 2.25, 3.15
+    T_IDLE = 5.2
 
-    # 종이 (원본 모양 그대로: 접힌 귀퉁이, 오른쪽·아래 그림자)
+    # 도트 원 (원 모양 클립)
+    rows = ""
+    for r in range(32):
+        hw = int(math.sqrt(max(0, 16 ** 2 - (r + .5 - 16) ** 2)) + .35)
+        if hw:
+            rows += px(16 - hw, r, 2 * hw, 1, Z_NIGHT)
+    css = (
+        f"@keyframes {uid}iris{{from{{transform:scale(0)}}}}"
+        # 손잡이: 위에서 끝까지 내려가며 흔들리고, 다 내려가면 사라짐
+        f"@keyframes {uid}pull{{0%{{opacity:1;transform:translateY(0)}}88%{{opacity:1;transform:translateY({29 * u}px)}}"
+        f"100%{{opacity:0;transform:translateY({31 * u}px)}}}}"
+        f"@keyframes {uid}swing{{0%{{transform:rotate(0)}}20%{{transform:rotate(16deg)}}40%{{transform:rotate(-12deg)}}"
+        "60%{transform:rotate(9deg)}80%{transform:rotate(-5deg)}100%{transform:rotate(0)}}"
+        # 천 두 쪽: 위가 V자로 벌어지다가 양옆 아래로 날아감
+        f"@keyframes {uid}L{{0%{{transform:none}}45%{{transform:rotate(-13deg)}}"
+        f"100%{{transform:translate({-18 * u}px,{12 * u}px) rotate(-48deg)}}}}"
+        f"@keyframes {uid}R{{0%{{transform:none}}45%{{transform:rotate(13deg)}}"
+        f"100%{{transform:translate({18 * u}px,{12 * u}px) rotate(48deg)}}}}"
+        # 파일: 틈에서 기울어진 채 솟아오름
+        f"@keyframes {uid}rise{{0%{{opacity:0;transform:translateY({20 * u}px) rotate(-14deg) scale(.8)}}"
+        f"20%{{opacity:1}}65%{{transform:translateY({-1.5 * u}px) rotate(4deg) scale(1.03)}}"
+        "85%{transform:translateY(0) rotate(-1.5deg)}100%{transform:none}}"
+        # 탭: 띠 왼쪽에서 오른쪽 끝까지 훑고 튕겨 나감
+        f"@keyframes {uid}tab{{0%{{opacity:0;transform:translateX(0) rotate(-6deg)}}1%{{opacity:1}}"
+        f"10%{{transform:translateX({1 * u}px) rotate(0)}}"
+        f"70%{{opacity:1;transform:translateX({23 * u}px) rotate(4deg)}}"
+        f"82%{{opacity:1;transform:translate({24 * u}px,{-1 * u}px) rotate(24deg)}}"
+        f"100%{{opacity:0;transform:translate({27 * u}px,{-5 * u}px) rotate(70deg)}}}}"
+        f"@keyframes {uid}write{{0%{{transform:scaleX(0)}}10%{{transform:scaleX(.04)}}70%,100%{{transform:none}}}}"
+        # 찌그러짐 (반짝이와 같은 순간)
+        f"@keyframes {uid}hit{{0%{{transform:none}}25%{{transform:scale(1.16,.84) rotate(-5deg)}}"
+        "50%{transform:scale(.93,1.08) rotate(3deg)}75%{transform:scale(1.03,.97) rotate(-1deg)}100%{transform:none}}"
+        f"@keyframes {uid}hop{{0%,78%,100%{{transform:none}}82%{{transform:scale(1.07,.9)}}"
+        f"88%{{transform:translateY({-2 * u}px) scale(.95,1.06)}}94%{{transform:translateY(0) scale(1.04,.94)}}"
+        "97%{transform:scale(.99,1.02)}}"
+        f"@keyframes {uid}shine{{0%{{transform:translateX(0) skewX(-20deg)}}18%,100%{{transform:translateX({30 * u}px) skewX(-20deg)}}}}"
+        f"@keyframes {uid}tw{{0%,70%,100%{{opacity:0;transform:scale(.2)}}78%{{opacity:1;transform:scale(1.2) rotate(45deg)}}"
+        "88%{opacity:0;transform:scale(.4) rotate(90deg)}}"
+    )
+
+    # 천 한쪽 (side=-1 왼쪽, +1 오른쪽). 대각선 체크 무늬 + 가운데 짙은 홈 + 점선 바느질 + 지퍼 이빨
+    def half(side):
+        c0 = 0 if side < 0 else 16
+        g = px(c0, -2, 16, 36, Z_BAND)
+        for r in range(-2, 34):          # 대각선 체크 무늬 (원본 천 질감)
+            for c in range(c0, c0 + 16):
+                if (c + r) % 4 == 0 and (c - r) % 2 == 0:
+                    g += px(c, r, 1, 1, Z_TWILL)
+        g += px(14.2 if side < 0 else 16, -2, 1.8, 36, Z_BAND_DK)        # 가운데 홈
+        sx = 12.6 if side < 0 else 18.9
+        for r in range(-2, 34, 2):                                          # 바느질 점선
+            g += px(sx, r + .2, .5, 1.1, Z_BAND_HI)
+        for k in range(-3, 43):                                             # 지퍼 이빨
+            r = k * .8
+            if (k % 2 == 0) == (side < 0):
+                tx = 15.1 if side < 0 else 15.6
+                g += px(tx, r, 1.3, .45, Z_HI) + px(tx, r + .4, 1.3, .4, Z_SHADE)
+        return g
+
+    pivot = f"transform-origin:{cx:g}px {Y(36):g}px"
+    halves = (f'<g opacity="0"{st(a(f"{uid}L", .8, T_OPEN, "cubic-bezier(.5,0,.75,0)"), extra=pivot)}>{half(-1)}</g>'
+              f'<g opacity="0"{st(a(f"{uid}R", .8, T_OPEN, "cubic-bezier(.5,0,.75,0)"), extra=pivot)}>{half(1)}</g>')
+    # 천은 '날아간 뒤'가 기본 상태(투명). 시작 전까지는 0% 프레임이 보이도록 opacity 키프레임을 따로 둠
+    css += f"@keyframes {uid}show{{0%,99%{{opacity:1}}100%{{opacity:0}}}}"
+    halves = (f'<g opacity="0"{st(a(f"{uid}show", T_OPEN + .8, 0, "linear"))}>'
+              + halves.replace('<g opacity="0"', "<g") + "</g>")
+    # 손잡이: 몸통 + 흔들리는 고리
+    pull = (f'<g opacity="0"{st(a(f"{uid}pull", T_OPEN - T_PULL + .15, T_PULL, "cubic-bezier(.55,0,.35,1)"))}>'
+            f'{px(14.8, -.6, 2.4, 2.4, Z_FOLD)}{px(15.2, -.4, 1.6, 1.8, Z_PAPER)}'
+            f'<g class="fb" style="transform-origin:{X(16):g}px {Y(1.7):g}px;animation:{uid}swing .7s ease-in-out {T_PULL:.2f}s 1 both">'
+            f'{px(15.3, 1.7, 1.4, 3.4, Z_FOLD)}{px(15.55, 1.9, .9, 2.3, Z_HI)}{px(15.7, 4.1, .6, .6, Z_BAND_DK)}</g></g>')
+    # 아이리스 인: 도트 원이 계단처럼 열리며 등장 (영상 끝의 아이리스 아웃을 거꾸로)
+    iris = (f'<clipPath id="{uid}iris"><circle cx="{cx:g}" cy="{cy:g}" r="{17 * u:g}" class="fb"'
+            f'{st(a(f"{uid}iris", .45, T_TILE, "steps(7,end)"))}/></clipPath>')
+    tile = (f'{iris}<g clip-path="url(#{uid}iris)">'
+            f'<clipPath id="{uid}circ">{rows}</clipPath>{rows}'
+            f'<g clip-path="url(#{uid}circ)">{halves}{pull}</g></g>')
+
+    # ── ZIP 파일 (원본 아이콘) ──
     paper = (px(8, 4, 12, 24) + px(8, 8, 15, 20) + px(20, 5, 1, 3) + px(21, 6, 1, 2) + px(22, 7, 1, 1)
              + px(8, 4, 1, 24, Z_HI)
              + px(20, 4, 1, 1, Z_FOLD) + px(20, 5, 2, 1, Z_FOLD) + px(20, 6, 3, 1, Z_FOLD) + px(20, 7, 3, 1, Z_FOLD)
-             + px(23, 8, 1, 19, Z_SHADE) + px(9, 27, 15, 1, Z_SHADE))
-    lines = (px(10, 8, 7, 1, Z_LINE) + px(10, 10, 4, 1, Z_LINE))
-    lines_lo = "".join(f'<g class="fl"{st(a("growX", .45, tb + .45 + k * .08, OUT_))}>{px(10, r, w, 1, Z_LINE)}</g>'
-                       for k, (r, w) in enumerate([(23, 6), (25, 10)]))
-    # 지퍼: 이빨이 좌우로 벌어지고 그 틈으로 안쪽(파랑)이 보임
-    gap = (f'<g class="fb"{st(a("zgap", .5, tz + .1, OUT_))}>{px(17, 4, 1, 8, Z_BAND_DK)}</g>')
-    teeth = ""
-    for k, r in enumerate(range(4, 12)):
-        left = k % 2 == 0
-        dl = tz + .7 * k / 8
-        teeth += (f'<g{st(a("zopenL" if left else "zopenR", .25, dl, SNAP2))}>'
-                  f'{px(17, r, 1, 1, Z_FOLD if left else Z_SHADE)}</g>')
-    pull = (f'<g{st(a("zpull", .7, tz, INOUT))}>'
-            f'{px(16, 3, 3, 2, Z_INK)}{px(16.5, 3.5, 2, 1, Z_BAND_HI)}{px(17, 5, 1, 1, Z_INK)}</g>')
-    # ZIP 띠 + 글자
-    band = (px(5, 12, 22, 1, Z_BAND_HI) + px(4, 13, 24, 7, Z_BAND) + px(5, 20, 22, 1, Z_BAND_DK))
+             + px(23, 8, 1, 19, Z_SHADE) + px(9, 27, 15, 1, Z_SHADE)
+             + px(10, 8, 7, 1, Z_LINE) + px(10, 10, 4, 1, Z_LINE) + px(10, 23, 6, 1, Z_LINE) + px(10, 25, 10, 1, Z_LINE))
+    band = px(5, 12, 22, 1, Z_BAND_HI) + px(4, 13, 24, 7, Z_BAND) + px(5, 20, 22, 1, Z_BAND_DK)
     letters = ""
-    for k, (ch, c0) in enumerate([("Z", 9), ("I", 14), ("P", 18)]):
+    for ch, c0 in [("Z", 9), ("I", 14), ("P", 18)]:
         cells = ZIP_GLYPHS[ch]
-        g = "".join(px(c0 + c, 15 + r + 1, 1, 1, Z_INK) for c, r in cells)   # 아래 그림자
-        g += "".join(px(c0 + c, 15 + r, 1, 1, "#ffffff") for c, r in cells)
-        letters += f'<g class="fb"{st(a("stamp", .45, tb + .28 + k * .1, "cubic-bezier(.3,1.3,.5,1)"))}>{g}</g>'
-    shine = (f'<clipPath id="zbandclip">{px(4, 13, 24, 7)}</clipPath>'
-             f'<g clip-path="url(#zbandclip)"><rect x="{ox}" y="{oy + 12 * u}" width="{2 * u}" height="{9 * u}" '
-             f'fill="#ffffff" opacity=".35"{st(a("zshine", 6, tb + 1.6, "ease-in-out", True))}/></g>')
-    band_g = (f'<g class="fb"{st(a("zband", .6, tb, "ease-out"))}><g opacity=".45">{px(5, 14, 24, 8, BG)}</g>'
-              f'{band}{letters}{shine}</g>')
-    shadow = f'<g opacity=".45">{px(9, 5, 15, 24, BG)}</g>'
-    body = (f'<g class="fbm"{st(a("zhop", 6, tb + 2.2, "ease-in-out", True))}>'
-            f'<g class="fbm"{crisp}{st(a("zdrop", .65, t0, "ease-out"))}>'
-            f'{shadow}{paper}{lines}{gap}{teeth}{pull}{band_g}{lines_lo}</g></g>')
-    return body, css
+        letters += "".join(px(c0 + c, 15 + r + 1, 1, 1, Z_INK) for c, r in cells)
+        letters += "".join(px(c0 + c, 15 + r, 1, 1, "#ffffff") for c, r in cells)
+    write_clip = (f'<clipPath id="{uid}wr"><rect x="{X(4):g}" y="{Y(12):g}" width="{24 * u:g}" height="{10 * u:g}" class="fl"'
+                  f'{st(a(f"{uid}write", .85, T_WRITE, "linear"))}/></clipPath>')
+    shine = (f'<clipPath id="{uid}bc">{px(4, 13, 24, 7)}</clipPath>'
+             f'<g clip-path="url(#{uid}bc)"><rect x="{X(1):g}" y="{Y(12):g}" width="{2 * u:g}" height="{9 * u:g}" '
+             f'fill="#ffffff" opacity=".35"{st(a(f"{uid}shine", 6, T_IDLE - .6, "ease-in-out", True))}/></g>')
+    tab = (f'<g class="fb" opacity="0"{st(a(f"{uid}tab", .85, T_WRITE, "cubic-bezier(.4,0,.6,1)"))}>'
+           f'{px(2.4, 11, 1, 10, Z_HI)}{px(3.4, 11, 1, 10, Z_SHADE)}{px(2.4, 21, 2, 3, Z_FOLD)}</g>')
+    file_g = (f'<g class="fbm"{st(a(f"{uid}hop", 6, T_IDLE, "ease-in-out", True))}>'
+              f'<g class="fb"{st(a(f"{uid}hit", .5, T_HIT, "ease-out"))}>'
+              f'<g class="fb"{st(a(f"{uid}rise", .7, T_RISE, "ease-out"))}>'
+              f'{write_clip}{paper}{band}<g clip-path="url(#{uid}wr)">{letters}</g>{shine}{tab}</g></g></g>')
 
+    # ── 반짝이: + 와 × 도트, 가운데서 사방으로 ──
+    def spark(kind, col, s):
+        if kind == "+":
+            cells = [(0, -1), (0, 0), (0, 1), (-1, 0), (1, 0)]
+        else:
+            cells = [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)]
+        return "".join(f'<rect x="{cx + (c - .5) * s:g}" y="{cy + (r - .5) * s:g}" width="{s:g}" height="{s:g}" fill="{col}"/>'
+                       for c, r in cells)
+    sparks = ""
+    n = 12
+    for i in range(n):
+        ang = 2 * math.pi * i / n + .2
+        dist = (13 + 3 * (i % 3)) * u
+        dx, dy = math.cos(ang) * dist, math.sin(ang) * dist
+        css += (f"@keyframes {uid}sp{i}{{0%{{opacity:0;transform:translate({dx * .55:.1f}px,{dy * .55:.1f}px) scale(.4)}}"
+                f"1%{{opacity:1}}"
+                f"35%{{opacity:1;transform:translate({dx * .8:.1f}px,{dy * .8:.1f}px) scale(1.1)}}"
+                f"100%{{opacity:0;transform:translate({dx:.1f}px,{dy:.1f}px) scale(.3)}}}}")
+        col = "#ffffff" if i % 2 else Z_BAND_HI
+        sparks += (f'<g opacity="0" class="fb"{st(a(f"{uid}sp{i}", .9, T_HIT + .02 * (i % 3), "cubic-bezier(.1,.8,.3,1)"))}>'
+                   f'{spark("+" if i % 3 else "x", col, u * .55)}</g>')
+    # 쉬는 동안 가끔 반짝 (원 둘레 세 군데)
+    twinkles = ""
+    for i, (c, r) in enumerate([(27, 6), (4.5, 22), (25, 27)]):
+        twinkles += (f'<g transform="translate({(c - 16) * u:g} {(r - 16) * u:g})"><g class="fb" opacity="0"'
+                     f'{st(a(f"{uid}tw", 6, T_IDLE + .9 + i * .35, "ease-in-out", True))}>'
+                     f'{spark("+", "#ffffff" if i % 2 else Z_BAND_HI, u * .45)}</g></g>')
+    body = f'<g{crisp}>{tile}{file_g}{sparks}{twinkles}</g>'
+    return body, css
 
 
 def build_zip_logo():
@@ -279,7 +373,7 @@ def build_header():
                  f'stroke-width="{2 if i % 2 else 3}" stroke-linecap="round" opacity="0"'
                  f'{st(a(f"zp{i}", 9, .1 + i * .06, "linear", True))}/>')
     # 팀 로고 (ZIP 파일): 떨어지고 → 지퍼가 열리고 → ZIP 띠가 튀어나옴
-    logo, lcss = build_logo(604, 14, 6)
+    logo, lcss = build_logo(620, 20, 5, uid="h")
     css += lcss
     # 테이프: 오른쪽에서 튕기듯 들어와 흐름
     tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
