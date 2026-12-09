@@ -9,7 +9,6 @@ GitHub 프로필 README 생성기 (field 버전, 애니메이션).
 데이터 가져오는 부분(API, 언어)은 build_calm.py 것을 그대로 씁니다.
 """
 import datetime as dt
-import hashlib
 import math
 import pathlib
 import re
@@ -24,7 +23,6 @@ OUT = ROOT / "field"
 HW = 840                 # 헤더·패널 바깥 폭 (README에서 모두 같은 비율로 보이게)
 PAD = 32
 W = HW - 2 * PAD          # 패널 안쪽 폭
-CACHE_SALT = "2"  # 캐시가 꼬이면 이 값을 바꿔서 모든 그림 주소를 새로 만들기
 HIDE = {"EtaCast"}  # 목록에서 뺄 저장소
 
 # 카드 순서와 설명. (이름, 설명, 언어) — 언어는 비공개라 API로 못 읽을 때 씀.
@@ -591,11 +589,7 @@ def main():
             old.unlink()
     for f, s in files.items():
         (OUT / f).write_text(s, encoding="utf-8")
-    readme = build_readme([(n, d) for n, d, *_ in rows])
-    # GitHub 이미지 캐시(camo)는 주소 단위라, 내용 해시를 붙여 바뀐 그림만 새로 받게 함
-    for f, s in files.items():
-        readme = readme.replace(f'src="field/{f}"', f'src="field/{f}?v={hashlib.sha1((CACHE_SALT + s).encode()).hexdigest()[:8]}"')
-    (ROOT / "README.md").write_text(readme, encoding="utf-8")
+    (ROOT / "README.md").write_text(build_readme([(n, d) for n, d, *_ in rows]), encoding="utf-8")
     print("생성 완료:", ", ".join(files), "+ README.md · 기여", total)
 
 
