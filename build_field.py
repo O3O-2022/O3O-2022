@@ -168,33 +168,10 @@ def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
 
 
 # ─────────────── 팀 로고 (ZIP) ───────────────
-# 색은 테마로 분리: 그림 코드는 하나, 색 조합만 바꿔 끼움 (CSS 클래스로 칠함)
-ZIP_KEYS = ["paper", "hi", "line", "fold", "shade", "band", "bandhi", "banddk", "ink", "letter",
-            "fabric", "twill", "channel", "stitch", "night", "spark1", "spark2"]
-ZIP_THEMES = {
-    # 원본: 팀 아이콘·인트로 영상에서 뽑은 색
-    "original": ["#f3eddd", "#fdfbf3", "#e4dbc0", "#b2a786", "#c8bfa6", "#4a59da", "#7c89fd", "#2d359f", "#1d2270",
-                 "#ffffff", "#4a59da", "#414ec7", "#2d359f", "#7c89fd", "#1b1832", "#ffffff", "#7c89fd"],
-    # 초록: 이 프로필(아바타) 색 — 흰 후드 종이, 라임 띠, 초록 천
-    "green": ["#eef1f0", "#ffffff", "#cdd6d4", "#8ea39f", "#b7c4c1", "#d6e93a", "#eaf57d", "#a3b623", "#a3b623",
-              "#121618", "#4caf3c", "#43a035", "#2c7429", "#93d266", "#121618", "#d6e93a", "#eef1f0"],
-    # 다크: 어두운 README용 무채색
-    "dark": ["#e6edf3", "#ffffff", "#c3ccd5", "#7d8590", "#a5b0bb", "#2f81f7", "#79b8ff", "#1f5fbf", "#0b3a82",
-             "#ffffff", "#30363d", "#2a3038", "#161b22", "#6e7681", "#0d1117", "#ffffff", "#79b8ff"],
-    # 라이트: 밝은 README용 — 종이는 살짝 어둡게, 테두리 그림자 진하게
-    "light": ["#eef1f4", "#ffffff", "#cdd5dd", "#6e7781", "#9aa4ae", "#0969da", "#54aeff", "#0550ae", "#033d8b",
-              "#ffffff", "#d0d7de", "#c5cdd5", "#8c959f", "#ffffff", "#f6f8fa", "#0969da", "#8c959f"],
-}
-
-
-def zip_palette_css(uid, theme):
-    def block(name):
-        return "".join(f".{uid}-{k}{{fill:{v}}}" for k, v in zip(ZIP_KEYS, ZIP_THEMES[name]))
-    if theme == "auto":  # 보는 사람의 라이트/다크 설정을 따라감
-        return block("dark") + "@media (prefers-color-scheme:light){" + block("light") + "}"
-    return block(theme)
-
-
+# 원본 도트 아이콘의 색 (CSS 클래스로 칠함)
+ZIP_COLORS = {"paper": "#f3eddd", "hi": "#fdfbf3", "line": "#e4dbc0", "fold": "#b2a786", "shade": "#c8bfa6",
+              "band": "#4a59da", "bandhi": "#7c89fd", "banddk": "#2d359f", "ink": "#1d2270", "letter": "#ffffff",
+              "spark1": "#ffffff", "spark2": "#7c89fd"}
 ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
     "Z": [(0, 0), (1, 0), (2, 0), (3, 0), (2, 1), (1, 2), (0, 3), (0, 4), (1, 4), (2, 4), (3, 4)],
     "I": [(0, 0), (1, 0), (2, 0), (1, 1), (1, 2), (1, 3), (0, 4), (1, 4), (2, 4)],
@@ -202,11 +179,11 @@ ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
 }
 
 
-def build_logo(ox, oy, u, uid="z", theme="original", keep_disk=False):
-    """팀 인트로 영상을 따라 만든 로고. 32×32 도트 격자, 한 칸 u px, (ox, oy)는 왼쪽 위.
+def build_logo(ox, oy, u, uid="z"):
+    """팀 로고. 32×32 도트 격자, 한 칸 u px, (ox, oy)는 왼쪽 위. 배경이 없어 어느 테마에도 얹힘.
 
-    흐름: 남색 도트 원 안의 파란 천 → 지퍼 손잡이가 흔들리며 내려감 → V자로 벌어지고 천이 날아감
-          → ZIP 파일이 기울어진 채 솟아오름 → 크림색 탭이 띠를 훑으며 ZIP을 써 넣고 튕겨 나감
+    흐름: 파일이 위에서 툭 떨어져 납작해졌다 튕김 → 띠가 가운데서 쭉 늘어나며 감김
+          → 크림색 탭이 띠를 훑으며 ZIP을 써 넣고 튕겨 나감 (팀 인트로 영상의 연출)
           → 파일이 찌그러지며 반짝이가 터짐 → 이후 가끔 깡충 + 띠에 빛.
     모든 도형의 기본 상태는 '완성 화면'이라, 움직임을 끈 사람에게는 완성된 로고만 보입니다.
     """
@@ -222,33 +199,15 @@ def build_logo(ox, oy, u, uid="z", theme="original", keep_disk=False):
     cx, cy = X(16), Y(16)
     crisp = ' shape-rendering="crispEdges"'
     # 시간표 (초)
-    T_TILE, T_PULL, T_OPEN, T_RISE, T_WRITE, T_HIT = .15, .45, 1.15, 1.55, 2.25, 3.15
-    T_IDLE = 5.2
-    T_OUT = 3.75
+    T_DROP, T_BAND, T_WRITE, T_HIT, T_IDLE = .1, .5, .85, 1.75, 3.6
 
-    # 도트 원 (원 모양 클립)
-    rows = ""
-    for r in range(32):
-        hw = int(math.sqrt(max(0, 16 ** 2 - (r + .5 - 16) ** 2)) + .35)
-        if hw:
-            rows += px(16 - hw, r, 2 * hw, 1, "night")
     css = (
-        f"@keyframes {uid}iris{{from{{transform:scale(0)}}}}"
-        f"@keyframes {uid}out{{from{{transform:none}}to{{transform:scale(0)}}}}"
-        # 손잡이: 위에서 끝까지 내려가며 흔들리고, 다 내려가면 사라짐
-        f"@keyframes {uid}pull{{0%{{opacity:1;transform:translateY(0)}}88%{{opacity:1;transform:translateY({29 * u}px)}}"
-        f"100%{{opacity:0;transform:translateY({31 * u}px)}}}}"
-        f"@keyframes {uid}swing{{0%{{transform:rotate(0)}}20%{{transform:rotate(16deg)}}40%{{transform:rotate(-12deg)}}"
-        "60%{transform:rotate(9deg)}80%{transform:rotate(-5deg)}100%{transform:rotate(0)}}"
-        # 천 두 쪽: 위가 V자로 벌어지다가 양옆 아래로 날아감
-        f"@keyframes {uid}L{{0%{{transform:none}}45%{{transform:rotate(-13deg)}}"
-        f"100%{{transform:translate({-18 * u}px,{12 * u}px) rotate(-48deg)}}}}"
-        f"@keyframes {uid}R{{0%{{transform:none}}45%{{transform:rotate(13deg)}}"
-        f"100%{{transform:translate({18 * u}px,{12 * u}px) rotate(48deg)}}}}"
-        # 파일: 틈에서 기울어진 채 솟아오름
-        f"@keyframes {uid}rise{{0%{{opacity:0;transform:translateY({20 * u}px) rotate(-14deg) scale(.8)}}"
-        f"20%{{opacity:1}}65%{{transform:translateY({-1.5 * u}px) rotate(4deg) scale(1.03)}}"
-        "85%{transform:translateY(0) rotate(-1.5deg)}100%{transform:none}}"
+        # 파일: 위에서 툭 떨어져 납작해졌다가 튕겨 서기 (배경이 없어도 되는 등장)
+        f"@keyframes {uid}drop{{0%{{opacity:0;transform:translateY({-12 * u}px) scale(.8,1.2)}}"
+        f"30%{{opacity:1}}55%{{transform:translateY(0) scale(1.22,.78)}}"
+        f"75%{{transform:translateY({-1.2 * u}px) scale(.94,1.07)}}90%{{transform:scale(1.03,.97)}}100%{{transform:none}}}}"
+        # 띠: 가운데서 옆으로 쭉 늘어나며 감김
+        f"@keyframes {uid}band{{0%{{transform:scaleX(0)}}60%{{transform:scaleX(1.12)}}80%{{transform:scaleX(.97)}}100%{{transform:none}}}}"
         # 탭: 띠 왼쪽에서 오른쪽 끝까지 훑고 튕겨 나감
         f"@keyframes {uid}tab{{0%{{opacity:0;transform:translateX(0) rotate(-6deg)}}1%{{opacity:1}}"
         f"10%{{transform:translateX({1 * u}px) rotate(0)}}"
@@ -266,47 +225,6 @@ def build_logo(ox, oy, u, uid="z", theme="original", keep_disk=False):
         f"@keyframes {uid}tw{{0%,70%,100%{{opacity:0;transform:scale(.2)}}78%{{opacity:1;transform:scale(1.2) rotate(45deg)}}"
         "88%{opacity:0;transform:scale(.4) rotate(90deg)}}"
     )
-
-    # 천 한쪽 (side=-1 왼쪽, +1 오른쪽). 대각선 체크 무늬 + 가운데 짙은 홈 + 점선 바느질 + 지퍼 이빨
-    def half(side):
-        c0 = 0 if side < 0 else 16
-        g = px(c0, -2, 16, 36, "fabric")
-        for r in range(-2, 34):          # 대각선 체크 무늬 (원본 천 질감)
-            for c in range(c0, c0 + 16):
-                if (c + r) % 4 == 0 and (c - r) % 2 == 0:
-                    g += px(c, r, 1, 1, "twill")
-        g += px(14.2 if side < 0 else 16, -2, 1.8, 36, "channel")        # 가운데 홈
-        sx = 12.6 if side < 0 else 18.9
-        for r in range(-2, 34, 2):                                          # 바느질 점선
-            g += px(sx, r + .2, .5, 1.1, "stitch")
-        for k in range(-3, 43):                                             # 지퍼 이빨
-            r = k * .8
-            if (k % 2 == 0) == (side < 0):
-                tx = 15.1 if side < 0 else 15.6
-                g += px(tx, r, 1.3, .45, "hi") + px(tx, r + .4, 1.3, .4, "shade")
-        return g
-
-    pivot = f"transform-origin:{cx:g}px {Y(36):g}px"
-    halves = (f'<g opacity="0"{st(a(f"{uid}L", .8, T_OPEN, "cubic-bezier(.5,0,.75,0)"), extra=pivot)}>{half(-1)}</g>'
-              f'<g opacity="0"{st(a(f"{uid}R", .8, T_OPEN, "cubic-bezier(.5,0,.75,0)"), extra=pivot)}>{half(1)}</g>')
-    # 천은 '날아간 뒤'가 기본 상태(투명). 시작 전까지는 0% 프레임이 보이도록 opacity 키프레임을 따로 둠
-    css += f"@keyframes {uid}show{{0%,99%{{opacity:1}}100%{{opacity:0}}}}"
-    halves = (f'<g opacity="0"{st(a(f"{uid}show", T_OPEN + .8, 0, "linear"))}>'
-              + halves.replace('<g opacity="0"', "<g") + "</g>")
-    # 손잡이: 몸통 + 흔들리는 고리
-    pull = (f'<g opacity="0"{st(a(f"{uid}pull", T_OPEN - T_PULL + .15, T_PULL, "cubic-bezier(.55,0,.35,1)"))}>'
-            f'{px(14.8, -.6, 2.4, 2.4, "fold")}{px(15.2, -.4, 1.6, 1.8, "paper")}'
-            f'<g class="fb" style="transform-origin:{X(16):g}px {Y(1.7):g}px;animation:{uid}swing .7s ease-in-out {T_PULL:.2f}s 1 both">'
-            f'{px(15.3, 1.7, 1.4, 3.4, "fold")}{px(15.55, 1.9, .9, 2.3, "hi")}{px(15.7, 4.1, .6, .6, "channel")}</g></g>')
-    # 아이리스 인: 도트 원이 계단처럼 열리며 등장 (영상 끝의 아이리스 아웃을 거꾸로)
-    iris = (f'<clipPath id="{uid}iris"><circle cx="{cx:g}" cy="{cy:g}" r="{17 * u:g}" class="fb"'
-            f'{st(a(f"{uid}iris", .45, T_TILE, "steps(7,end)"))}/></clipPath>')
-    disk = rows if keep_disk else (
-        f'<g class="fb" transform="translate({cx:g} {cy:g}) scale(0)"'
-        f'{st(a(f"{uid}out", .5, T_OUT, "steps(6,end)"))}>{rows}</g>')
-    tile = (f'{iris}<g clip-path="url(#{uid}iris)">'
-            f'<clipPath id="{uid}circ">{rows}</clipPath>{disk}'
-            f'<g clip-path="url(#{uid}circ)">{halves}{pull}</g></g>')
 
     # ── ZIP 파일 (원본 아이콘) ──
     paper = (px(8, 4, 12, 24) + px(8, 8, 15, 20) + px(20, 5, 1, 3) + px(21, 6, 1, 2) + px(22, 7, 1, 1)
@@ -329,8 +247,8 @@ def build_logo(ox, oy, u, uid="z", theme="original", keep_disk=False):
            f'{px(2.4, 11, 1, 10, "hi")}{px(3.4, 11, 1, 10, "shade")}{px(2.4, 21, 2, 3, "fold")}</g>')
     file_g = (f'<g class="fbm"{st(a(f"{uid}hop", 6, T_IDLE, "ease-in-out", True))}>'
               f'<g class="fb"{st(a(f"{uid}hit", .5, T_HIT, "ease-out"))}>'
-              f'<g class="fb"{st(a(f"{uid}rise", .7, T_RISE, "ease-out"))}>'
-              f'{write_clip}{paper}{band}<g clip-path="url(#{uid}wr)">{letters}</g>{shine}{tab}</g></g></g>')
+              f'<g class="fbm"{st(a(f"{uid}drop", .6, T_DROP, "ease-out"))}>'
+              f'{write_clip}{paper}<g class="fb"{st(a(f"{uid}band", .35, T_BAND, "cubic-bezier(.2,.9,.3,1)"))}>{band}</g><g clip-path="url(#{uid}wr)">{letters}</g>{shine}{tab}</g></g></g>')
 
     # ── 반짝이: + 와 × 도트, 가운데서 사방으로 ──
     def spark(kind, col, s):
@@ -359,13 +277,13 @@ def build_logo(ox, oy, u, uid="z", theme="original", keep_disk=False):
         twinkles += (f'<g transform="translate({(c - 16) * u:g} {(r - 16) * u:g})"><g class="fb" opacity="0"'
                      f'{st(a(f"{uid}tw", 6, T_IDLE + .9 + i * .35, "ease-in-out", True))}>'
                      f'{spark("+", "spark1" if i % 2 else "spark2", u * .45)}</g></g>')
-    body = f'<g{crisp}>{tile}{file_g}{sparks}{twinkles}</g>'
-    return body, css + zip_palette_css(uid, theme)
+    body = f'<g{crisp}>{file_g}{sparks}{twinkles}</g>'
+    return body, css + "".join(f".{uid}-{k}{{fill:{v}}}" for k, v in ZIP_COLORS.items())
 
 
-def build_zip_logo(theme="original"):
-    """팀 로고만 따로: 192×192. 등장 연출이 끝나면 원판이 닫혀 로고만 남음(배경 투명)."""
-    body, css = build_logo(0, 0, 6, theme=theme)
+def build_zip_logo():
+    """팀 로고만 따로: 192×192, 배경 투명. 헤더와 같은 코드라 늘 같은 모양·움직임."""
+    body, css = build_logo(0, 0, 6)
     return svg(192, body, "ZIP 팀 로고", css, w=192)
 
 
@@ -402,7 +320,7 @@ def build_header():
                  f'stroke-width="{2 if i % 2 else 3}" stroke-linecap="round" opacity="0"'
                  f'{st(a(f"zp{i}", 9, .1 + i * .06, "linear", True))}/>')
     # 팀 로고 (ZIP 파일): 떨어지고 → 지퍼가 열리고 → ZIP 띠가 튀어나옴
-    logo, lcss = build_logo(620, 20, 5, uid="h", theme="green", keep_disk=True)
+    logo, lcss = build_logo(620, 20, 5, uid="h")
     css += lcss
     # 테이프: 오른쪽에서 튕기듯 들어와 흐름
     tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
@@ -772,8 +690,7 @@ def main():
     total, weeks = contributions_public() or contributions()
     files = {"header.svg": build_header(), "roles.svg": build_roles(), "skills.svg": build_skills(),
              "title-repos.svg": build_title("03", "저장소"),
-             "zip-logo.svg": build_zip_logo("original"),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
-             **{f"zip-logo-{t}.svg": build_zip_logo(t) for t in ("green", "dark", "light", "auto")},
+             "zip-logo.svg": build_zip_logo(),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
              "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages([n for n in names if n in info]))}
     for i, (n, d, lang, st_, public) in enumerate(rows, 1):
         tag = "SOON" if not public else "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
