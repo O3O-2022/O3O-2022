@@ -20,8 +20,22 @@ from build_calm import REPOS, USER, NAME, api, contributions, streaks, languages
 
 ROOT = pathlib.Path(__file__).parent
 OUT = ROOT / "field"
-W = 840
+HW = 840                 # 헤더·패널 바깥 폭 (README에서 모두 같은 비율로 보이게)
+PAD = 32
+W = HW - 2 * PAD          # 패널 안쪽 폭
 HIDE = {"EtaCast"}  # 목록에서 뺄 저장소
+
+# 카드 순서와 설명. (이름, 설명, 언어) — 언어는 비공개라 API로 못 읽을 때 씀.
+# 비공개 저장소도 여기 있으면 'SOON'(공개 예정) 태그로 미리 보여 주고, 공개되면 자동으로 태그가 바뀝니다.
+SHOW = [
+    ("Bidulgi-Engine", "텍스트 기반 범용 게임 엔진. 아직 프리알파", "C++"),
+    ("Anvil", "텍스트와 명령으로 Unreal 게임을 짓는 UE 5.5 에디터 플러그인", "C++"),
+    ("FilmCraft-GPU", "FilmCraft 내보내기를 GPU 렌더러 + NVENC로 빠르고 안정적으로. 검증과 벤치마크까지", "Python"),
+    ("MiSide-PeaceMode", "MiSide 비공식 평화 모드 (BepInEx 플러그인)", "C#"),
+    ("AnimeFlow", "RIFE 프레임 보간으로 애니메이션을 부드럽게", "Python"),
+    ("PeoplePlayground-Korean", "People Playground 비공식 한국어 패치", "C#"),
+    ("Workspace-2.0", "Claude Code 서브세션을 알맞은 모델에 나눠 주는 스킬", "Python"),
+]
 
 # ── 색 ──
 BG = "#121618"
@@ -93,9 +107,9 @@ INTRO = ("7년 차 게임 개발자입니다. AI가 나온 뒤로 하는 일이 
          f"요즘은 C++로 작은 게임 엔진 [Bidulgi-Engine](https://github.com/{USER}/Bidulgi-Engine)을 만들고 있습니다.")
 
 ROLES = [  # (이름, 영문, 설명)
-    ("기획자", "PLAN", "무엇을 왜 만들지 정하고 AI에게 넘길 설계와 규칙을 씁니다"),
-    ("개발자", "BUILD", "7년 동안 직접 짜 온 손으로, 지금은 AI와 같이 짭니다"),
-    ("검토자", "REVIEW", "AI가 만든 코드와 결과물을 읽고, 고르고, 고칩니다"),
+    ("기획자", "PLAN", "무엇을 왜 만들지 정하고 AI가 읽을 설계를 씁니다"),
+    ("개발자", "BUILD", "7년 동안 직접 짜 온 손으로 이제 AI와 같이 짭니다"),
+    ("검토자", "REVIEW", "AI가 만든 코드와 결과물을 읽고 고르고 고칩니다"),
 ]
 
 SKILLS = [  # (분야, 한 줄 설명, 도구)
@@ -110,8 +124,6 @@ LANG_COLORS = {"C++": GREEN, "C#": LIME, "Python": HOOD, "C": GREEN_LT, "HTML": 
                "JavaScript": SKIN, "TypeScript": SKIN, "Shell": MUTED}
 EXTRA = [GREEN_DK, "#a7b4b8", SKIN, GREEN_LT, DIM]
 
-
-PAD = 32
 
 
 def svg(h, body, label_, css="", defs="", w=W, panel=False):
@@ -156,6 +168,7 @@ def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
 
 # ─────────────── 헤더 ───────────────
 def build_header():
+    W = HW
     h = 320
     css = ""
     # 머리카락 결 (x1, y1, x2, y2, 두께, 색): 아래에서 휙 들어와서, 그다음엔 계속 살랑살랑
@@ -193,10 +206,11 @@ def build_header():
            f'stroke-dasharray="1" fill="none" stroke="{HOOD}" stroke-width="7" stroke-linecap="round" '
            f'stroke-linejoin="round"{st(a("draw", .8, 1.1, OUT_))}/></g>')
     # 자는 중 Zzz
+    ZST = f'stroke="{BG}" stroke-width="4" paint-order="stroke" stroke-linejoin="round"'
     css += ("@keyframes zz{0%{opacity:0;transform:translate(0,8px) scale(.5)}20%{opacity:1}"
             "100%{opacity:0;transform:translate(16px,-38px) scale(1.15)}}")
     zzz = "".join(f'<g class="fb"{st(a("zz", 3.6, 2.2 + i * 1.2, "ease-out", True))}>'
-                  f'{text(778 + i * 6, 150 - i * 4, "z", 14 + i * 4, HOOD, 700, MONO)}</g>' for i in range(3))
+                  f'{text(752 + i * 13, 74 - i * 9, "z", 13 + i * 4, HOOD, 800, MONO, extra=ZST)}</g>' for i in range(3))
     # 테이프: 오른쪽에서 튕기듯 들어와 흐름
     tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
     seg = 520
@@ -245,14 +259,14 @@ def build_header():
             f'<g opacity=".96">{s}</g>{zips}{pin}{zzz}{tape_g}</g>'
             f'<rect x=".5" y=".5" width="{W - 1}" height="{h - 1}" rx="16" fill="none" stroke="{LINE}"/>'
             + toplabel + name + sub + m)
-    return svg(h, body, f"{NAME}, 7년 차 게임 개발자 · 기획 · 개발 · 검토", css, defs)
+    return svg(h, body, f"{NAME}, 7년 차 게임 개발자 · 기획 · 개발 · 검토", css, defs, w=HW)
 
 
 # ─────────────── 세 자리 (기획 → 개발 → 검토) ───────────────
 def build_roles():
     h = 270
     P = 7.5  # 한 바퀴 시간
-    cw, gap, y0, chh = 240, 30, 76, 140
+    cw, gap, y0, chh = 232, 40, 76, 132
     xs = [(W - 3 * cw - 2 * gap) / 2 + i * (cw + gap) for i in range(3)]
     cs = [x + cw / 2 for x in xs]
     step = cw + gap
@@ -345,39 +359,39 @@ def build_skills():
 CW, CH = 412, 150
 
 
-def build_card(i, name, desc, lang, stars, tag):
+def build_card(i, name, desc, lang, stars, tag, cw=CW):
     col = LANG_COLORS.get(lang, MUTED)
     d = .1 + (i - 1) * .12
-    b = (f'<rect x=".5" y=".5" width="{CW - 1}" height="{CH - 1}" rx="12" fill="{CARD}" stroke="{LINE}"/>'
+    b = (f'<rect x=".5" y=".5" width="{cw - 1}" height="{CH - 1}" rx="12" fill="{CARD}" stroke="{LINE}"/>'
          + f'<g{st(a("fadeIn", .4, d + .2, "ease-out"))}>{text(24, 36, f"{i:02d}", 11, DIM, 500, MONO, ls=1)}</g>')
     if tag:
         tx = 52
         b += (f'<g class="fb"{st(a("stamp", .55, d + .55, "cubic-bezier(.3,1.3,.5,1)"))}>'
               f'<rect x="{tx}" y="23" width="{tw(tag, 10) + len(tag) + 16:.0f}" height="18" rx="3" fill="{LIME}"/>'
               + text(tx + 8, 36, tag, 10, BG, 700, MONO, ls=1) + "</g>")
-    b += (f'<clipPath id="n"><rect x="20" y="48" width="{CW - 40}" height="32"/></clipPath>'
+    b += (f'<clipPath id="n"><rect x="20" y="48" width="{cw - 40}" height="32"/></clipPath>'
           f'<g clip-path="url(#n)"><g{st(a("rise", .65, d + .25, SNAP))}>{text(24, 72, name, 21, HOOD, 700, ls=-0.4)}</g></g>')
-    for j, line in enumerate(wrap(desc, 14, CW - 48)[:2]):
+    for j, line in enumerate(wrap(desc, 14, cw - 48 if cw == CW else cw * .62)[:2]):
         b += f'<g{st(a("fadeUp", .6, d + .35 + j * .06, OUT_))}>{text(24, 98 + j * 20, line, 14, MUTED)}</g>'
-    dx = CW - 24 - tw(lang, 12) - 14
+    dx = cw - 24 - tw(lang, 12) - 14
     if tag == "NOW":  # 지금 작업 중: 점에서 파동
         b += (f'<circle cx="{dx:.0f}" cy="32" r="4.5" fill="none" stroke="{col}" stroke-width="1.5" class="fb"'
               f'{st(a("ring", 1.8, d + 1, "ease-out", True))}/>')
     b += (f'<g class="fb"{st(a("pop", .5, d + .3, SNAP2))}><circle cx="{dx:.0f}" cy="32" r="4.5" fill="{col}"/></g>'
-          + f'<g{st(a("fadeIn", .4, d + .35, "ease-out"))}>{text(CW - 24, 36, lang or "—", 12, MUTED, 500, MONO, "end")}</g>')
+          + f'<g{st(a("fadeIn", .4, d + .35, "ease-out"))}>{text(cw - 24, 36, lang or "—", 12, MUTED, 500, MONO, "end")}</g>')
     if stars:
-        b += (f'<g{st(a("fadeIn", .4, d + .5, "ease-out"))}>{text(CW - 38, CH - 20, str(stars), 12, LIME, 500, MONO, "end")}</g>'
+        b += (f'<g{st(a("fadeIn", .4, d + .5, "ease-out"))}>{text(cw - 38, CH - 20, str(stars), 12, LIME, 500, MONO, "end")}</g>'
               f'<g class="fb"{st(a("drop", .6, d + .5, "ease-out"), a("twinkle", 5, d + 2 + i * .4, "ease-in-out", True))}>'
-              f'{text(CW - 24, CH - 20, "★", 13, LIME, 500, SANS, "end")}</g>')
-    b += (f'<clipPath id="c"><rect width="{CW}" height="{CH}" rx="12"/></clipPath>'
+              f'{text(cw - 24, CH - 20, "★", 13, LIME, 500, SANS, "end")}</g>')
+    b += (f'<clipPath id="c"><rect width="{cw}" height="{CH}" rx="12"/></clipPath>'
           f'<g clip-path="url(#c)"><rect x="-140" y="-20" width="70" height="{CH + 40}" fill="{HOOD}" opacity=".06"'
           f'{st(a("shine", 9, 3 + i * .7, "ease-in-out", True))}/></g>')
     body = f'<g class="fb"{st(a("cardIn", .7, d, SNAP))}>{b}</g>'
-    return svg(CH, body, name, w=CW)
+    return svg(CH, body, name, w=cw)
 
 
 def build_title(num, title):
-    return svg(36, label(0, 22, num, title, uid="lb3", ncol=GREEN), title)
+    return svg(36, label(PAD, 22, num, title, uid="lb3", ncol=GREEN), title, w=HW)
 
 
 # ─────────────── 활동 ───────────────
@@ -444,11 +458,11 @@ def build_activity(total, weeks):
     stats = [(f"{total:,}", "지난 1년 기여"), (f"{now}일", "현재 연속"), (f"{longest}일", "최장 연속"),
              (f"{best[1]}", "하루 최다" + (f" · {best[0][5:].replace('-', '.')}" if best[0] else ""))]
     for i, (v, k) in enumerate(stats):
-        x = i * 210
+        x = i * W / 4
         o, c = odometer(x, 86, v, 38, LIME if i == 0 else HOOD, .25 + i * .12, f"od{i}")
         b += o + f'<g{st(a("fadeUp", .5, .5 + i * .12, OUT_))}>{text(x, 112, k, 12, MUTED, 500)}</g>'
         css += c
-    step = W / 53
+    step = W / max(len(weeks[-53:]), 1)
     cell = round(step - 3, 1)
     gy = 150
     days = [c for w in weeks for c in w]
@@ -513,10 +527,13 @@ def build_langs(langs):
 # ─────────────── README ───────────────
 def build_readme(cards):
     pairs = [cards[i:i + 2] for i in range(0, len(cards), 2)]
-    grid = "\n".join(
-        "<p>" + "&nbsp;".join(f'<a href="https://github.com/{USER}/{n}"><img src="field/repo-{n}.svg" '
-                               f'width="49%" alt="{escape(n)}: {escape(d)}"/></a>' for n, d in pair) + "</p>"
-        for pair in pairs)
+    rows_html = []
+    for pair in pairs:
+        wdt = "49%" if len(pair) == 2 else "100%"
+        rows_html.append("<p>" + "&nbsp;".join(
+            f'<a href="https://github.com/{USER}/{n}"><img src="field/repo-{n}.svg" width="{wdt}" '
+            f'alt="{escape(n)}: {escape(d)}"/></a>' for n, d in pair) + "</p>")
+    grid = "\n".join(rows_html)
     roles_alt = "AI 이후의 세 자리: " + ", ".join(n for n, *_ in ROLES)
     return f"""<img src="field/header.svg" width="100%" alt="{NAME}, 7년 차 게임 개발자 · 기획 · 개발 · 검토"/>
 
@@ -551,21 +568,22 @@ def main():
     repos = api(f"users/{USER}/repos?per_page=100&sort=pushed") or []
     info = {r["name"]: r for r in repos if isinstance(r, dict) and not r.get("fork") and r["name"] != USER
             and r["name"] not in HIDE}
-    names = [n for n, _ in REPOS if n in info] + [n for n in info if n not in dict(REPOS)]
-    if not names:
-        names = [n for n, _ in REPOS if n not in HIDE]
-    descs = dict(REPOS)
-    rows = [(n, descs.get(n) or (info.get(n, {}).get("description") or ""),
-             info.get(n, {}).get("language") or "", info.get(n, {}).get("stargazers_count", 0)) for n in names]
+    known = [n for n, *_ in SHOW]
+    names = known + [n for n in info if n not in known]
+    meta = {n: (d, lang) for n, d, lang in SHOW}
+    rows = [(n, meta.get(n, (info.get(n, {}).get("description") or "", ""))[0],
+             info.get(n, {}).get("language") or meta.get(n, ("", ""))[1], info.get(n, {}).get("stargazers_count", 0),
+             n in info) for n in names]
     top_star = max(rows, key=lambda r: r[3])[0] if rows and max(r[3] for r in rows) > 0 else None
     OUT.mkdir(exist_ok=True)
     total, weeks = contributions_public() or contributions()
     files = {"header.svg": build_header(), "roles.svg": build_roles(), "skills.svg": build_skills(),
              "title-repos.svg": build_title("03", "저장소"),
-             "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages(names))}
-    for i, (n, d, lang, st_) in enumerate(rows, 1):
-        tag = "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
-        files[f"repo-{n}.svg"] = build_card(i, n, d, lang, st_, tag)
+             "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages([n for n in names if n in info]))}
+    for i, (n, d, lang, st_, public) in enumerate(rows, 1):
+        tag = "SOON" if not public else "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
+        wide = len(rows) % 2 == 1 and i == len(rows)
+        files[f"repo-{n}.svg"] = build_card(i, n, d, lang, st_, tag, HW if wide else CW)
     for old in OUT.glob("repo-*.svg"):
         if old.name not in files:
             old.unlink()
