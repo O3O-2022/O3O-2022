@@ -133,7 +133,7 @@ def build_header():
                     pts.append(iso(cx, cy, cz))
     minx, maxx = min(p[0] for p in pts), max(p[0] for p in pts)
     miny, maxy = min(p[1] for p in pts), max(p[1] for p in pts)
-    area = (400, 40, W - 60, H - 28)
+    area = (380, 26, W - 40, H - 22)
     s = min((area[2] - area[0]) / (maxx - minx), (area[3] - area[1]) / (maxy - miny))
     ox = area[0] - minx * s + ((area[2] - area[0]) - (maxx - minx) * s) / 2
     oy = area[1] - miny * s + ((area[3] - area[1]) - (maxy - miny) * s) / 2
@@ -171,8 +171,8 @@ def build_header():
     # 동선
     rp = [P(*r) for r in ROUTE]
     path = "M" + " L".join(f"{a:.1f},{b:.1f}" for a, b in rp)
-    out.append(f'<path id="route" d="{path}" fill="none" stroke="{HOOD}" stroke-width="1.8" '
-               f'stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round"/>')
+    out.append(f'<path id="route" d="{path}" fill="none" stroke="{HOOD}" stroke-width="2.6" '
+               f'stroke-dasharray="7 5" stroke-linecap="round" stroke-linejoin="round"/>')
     # 스폰 표시와 목표 깃발
     sx, sy = rp[0]
     out.append(f'<ellipse cx="{sx:.1f}" cy="{sy:.1f}" rx="{0.42*s*C30:.1f}" ry="{0.42*s*S30:.1f}" '
@@ -191,18 +191,18 @@ def build_header():
         return (f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{tx:.1f}" y2="{ty:.1f}" stroke="{NOTE}" stroke-width="0.8"/>'
                 f'<circle cx="{px:.1f}" cy="{py:.1f}" r="1.8" fill="{NOTE}"/>'
                 f'<text x="{tx + (4 if anchor == "start" else -4):.1f}" y="{ty + 4:.1f}" text-anchor="{anchor}" '
-                f'font-size="13" fill="{NOTE}">{escape(text)}</text>')
+                f'font-size="15" fill="{SUB}">{escape(text)}</text>')
     jx, jy = P(8.35, 3.0, 2.5)
     px_, py_ = P(8.65, 0.75, 3.35)
     out.append(note(sx - 4, sy - 8, -22, -22, "스폰", "end"))
-    out.append(note(gx + 9, gy - 24, 18, -8, "목표"))
-    out.append(note(px_, py_, 20, -14, "시야 가림"))
+    out.append(note(gx + 12, gy - 26, 26, 14, "목표"))
+    out.append(note(px_ + 3, py_ - 2, 26, -16, "시야 가림"))
     # 왼쪽 글
-    out.append(f'<text x="44" y="126" font-size="40" font-weight="700" fill="{INK}" letter-spacing="-0.8">{NAME}</text>'
+    out.append(f'<text x="44" y="126" font-size="46" font-weight="700" fill="{INK}" letter-spacing="-0.8">{NAME}</text>'
                f'<rect x="46" y="140" width="38" height="4" fill="{GREEN}"/><rect x="84" y="140" width="14" height="4" fill="{LIME}"/>'
                f'<rect x="98" y="140" width="8" height="4" fill="{BLUSH}"/>'
-               f'<text x="46" y="174" font-size="17" fill="{SUB}">게임 개발 · 3D 모델링 · 레벨 디자인</text>'
-               f'<text x="46" y="244" font-size="13" fill="{NOTE}">그레이박스 레벨 초안, 1칸 = 1m</text>')
+               f'<text x="46" y="176" font-size="19" fill="{SUB}">게임 개발 · 3D 모델링 · 레벨 디자인</text>'
+               f'<text x="46" y="248" font-size="15" fill="{NOTE}">그레이박스 레벨 초안, 1칸 = 1m</text>')
     body = "\n".join(out)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
             f'role="img" aria-label="{NAME}, 게임 개발자. 회색 상자로 만든 레벨 초안 그림" font-family="{FONT}">\n'
@@ -273,7 +273,7 @@ def streaks(weeks):
 
 
 def build_graph(total, weeks):
-    W, H = 976, 272
+    W, H = 976, 256
     out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>']
     if not weeks:
         out.append(f'<text x="44" y="150" font-size="14" fill="{NOTE}">기여 기록을 불러오지 못했어요.</text>')
@@ -284,7 +284,7 @@ def build_graph(total, weeks):
     # 주(week)는 오른쪽으로, 요일은 앞쪽으로 눕힌 투영
     ax, ay = 15.4, 1.1   # 주 1칸
     bx, by = -6.4, 6.2   # 요일 1칸
-    ox, oy = 96, 138
+    ox, oy = 96, 122
 
     def P(x, y, z):
         return ox + x * ax + y * bx, oy + x * ay + y * by - z
@@ -295,7 +295,7 @@ def build_graph(total, weeks):
             if di >= len(w):
                 continue
             date, n = w[di]
-            h = 2 if n == 0 else 6 + 44 * (n / mx) ** 0.7
+            h = 2 if n == 0 else 8 + 72 * (n / mx) ** 0.6
             if n == 0:
                 out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, top="#52626a", left="#45535a",
                                      right="#3a464c", sw=0.5))
@@ -304,19 +304,20 @@ def build_graph(total, weeks):
                 out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, top=MOSS_RAMP[lv],
                                      left=SIDE_RAMP[lv][0], right=SIDE_RAMP[lv][1], sw=0.5))
     # 월 표시 (앞쪽 가장자리)
-    seen = set()
+    seen, last = set(), -9
     for wi, w in enumerate(weeks):
         m = dt.date.fromisoformat(w[0][0]).month
-        if m not in seen and wi > 0:
+        if m not in seen and wi > 0 and wi - last >= 4:
             seen.add(m)
+            last = wi
             a, b = P(wi, 7.6, -6)
-            out.append(f'<text x="{a:.1f}" y="{b + 16:.1f}" font-size="12" fill="{NOTE}">{m}월</text>')
+            out.append(f'<text x="{a:.1f}" y="{b + 16:.1f}" font-size="14" fill="{NOTE}">{m}월</text>')
     bd = dt.date.fromisoformat(best[0]) if best[0] else None
-    out.append(f'<text x="44" y="46" font-size="17" font-weight="700" fill="{INK}">최근 1년 기여 {total}회</text>'
-               f'<text x="44" y="70" font-size="14" fill="{SUB}">가장 긴 연속 {longest}일 · 지금 연속 {now}일'
+    out.append(f'<text x="44" y="48" font-size="20" font-weight="700" fill="{INK}">최근 1년 기여 {total}회</text>'
+               f'<text x="44" y="76" font-size="16" fill="{SUB}">가장 긴 연속 {longest}일 · 지금 연속 {now}일'
                + (f' · 가장 많이 한 날 {bd.month}월 {bd.day}일 ({best[1]}회)' if bd and best[1] else "")
                + '</text>')
-    out.append(f'<text x="{W-36}" y="46" text-anchor="end" font-size="13" fill="{NOTE}">높을수록 그날 기여가 많아요</text>')
+    out.append(f'<text x="{W-36}" y="48" text-anchor="end" font-size="15" fill="{NOTE}">높을수록 그날 기여가 많아요</text>')
     return svg_doc(W, H, "\n".join(out), f"최근 1년 기여 {total}회. 가장 긴 연속 {longest}일")
 
 
@@ -336,28 +337,28 @@ def languages(names):
 
 
 def build_langs(langs):
-    W, H = 976, 92
+    W, H = 976, 104
     out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>',
-           f'<text x="44" y="32" font-size="15" font-weight="700" fill="{INK}">언어</text>'
-           f'<text x="88" y="32" font-size="13" fill="{NOTE}">공개 저장소 코드 양 기준</text>']
+           f'<text x="44" y="34" font-size="18" font-weight="700" fill="{INK}">언어</text>'
+           f'<text x="96" y="34" font-size="15" fill="{NOTE}">공개 저장소 코드 양 기준</text>']
     total = sum(v for _, v in langs) or 1
-    top = langs[:5]
+    top = [kv for kv in langs[:5] if kv[1] / total >= 0.01]
     rest = total - sum(v for _, v in top)
-    parts = top + ([("기타", rest)] if rest > 0 else [])
+    parts = top + ([("기타", rest)] if rest / total >= 0.01 else [])
     shades = [GREEN, LIME, STEEL, SKIN, BLUSH, "#6b7c84"]
     x0, bw = 44, W - 88
     x = x0
     for i, (k, v) in enumerate(parts):
         w = bw * v / total
-        out.append(f'<rect x="{x:.1f}" y="44" width="{max(w - 2, 1):.1f}" height="12" rx="2" fill="{shades[i]}"/>')
+        out.append(f'<rect x="{x:.1f}" y="50" width="{max(w - 2, 1):.1f}" height="12" rx="2" fill="{shades[i]}"/>')
         x += w
     lx = x0
     for i, (k, v) in enumerate(parts):
         pct = 100 * v / total
         label = f"{k} {pct:.0f}%" if pct >= 1 else f"{k} <1%"
-        out.append(f'<rect x="{lx}" y="70" width="8" height="8" fill="{shades[i]}" stroke="{EDGE}" stroke-width=".5"/>'
-                   f'<text x="{lx + 13}" y="78" font-size="13" fill="{SUB}">{escape(label)}</text>')
-        lx += 28 + len(label) * 7.8
+        out.append(f'<rect x="{lx}" y="78" width="10" height="10" rx="2" fill="{shades[i]}"/>'
+                   f'<text x="{lx + 16}" y="88" font-size="15" fill="{SUB}">{escape(label)}</text>')
+        lx += 34 + len(label) * 8.8
     return svg_doc(W, H, "\n".join(out), "언어 비율: " + ", ".join(f"{k} {100*v/total:.0f}%" for k, v in parts))
 
 
@@ -431,33 +432,31 @@ THUMB_COLORS = {  # (기본 물체, 강조 물체)
 
 
 SKILLS = [  # (분야, 설명 두 줄, 색)
-    ("3D 모델링·애니메이션", "Blender로 캐릭터와 소품을", "만들고 움직임을 붙여요", GREEN),
+    ("3D 모델링·애니메이션", "Blender로 캐릭터와 소품을 만들고", "움직임을 붙여요", GREEN),
     ("레벨 디자인", "그레이박스로 공간과 동선을", "먼저 짜보고 다듬어요", LIME),
     ("게임 기획", "시스템과 규칙을", "문서로 정리해요", SKIN),
-    ("게임 개발", "Unity (C#) · Unreal (C++)", "직접 만드는 엔진 (C++)", STEEL),
+    ("게임 개발", "Unity (C#), Unreal (C++),", "직접 만드는 엔진 (C++)", STEEL),
     ("영상 편집", "만든 걸 트레일러나", "작업 기록 영상으로 남겨요", BLUSH),
 ]
 
 
 def build_skills():
-    W, H = 976, 176
+    W = 976
+    row, top = 52, 18
+    H = top * 2 + row * len(SKILLS)
     out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>']
-    n = len(SKILLS)
-    pad, gap = 20, 12
-    cw = (W - pad * 2 - gap * (n - 1)) / n
     for i, (title, l1, l2, col) in enumerate(SKILLS):
-        x0 = pad + i * (cw + gap)
-        out.append(f'<rect x="{x0:.1f}" y="20" width="{cw:.1f}" height="{H-40}" rx="4" fill="{PANEL}"/>'
-                   f'<rect x="{x0:.1f}" y="20" width="{cw:.1f}" height="4" rx="2" fill="{col}"/>')
-        cx, cy, sc = x0 + 30, 62, 15
+        y0 = top + i * row
+        if i:
+            out.append(f'<rect x="28" y="{y0}" width="{W-56}" height="1" fill="{FLOOR}"/>')
+        cy = y0 + row / 2
 
-        def P(x, y, z, cx=cx, cy=cy, sc=sc):
-            a, b = iso(x, y, z)
-            return cx + a * sc, cy + b * sc
-        out.append(box_faces(P, -0.6, -0.6, -0.6, 1.2, 1.2, 1.2, *tone(col), sw=0.8))
-        out.append(f'<text x="{x0+16:.1f}" y="108" font-size="15" font-weight="700" fill="{INK}">{escape(title)}</text>'
-                   f'<text x="{x0+16:.1f}" y="130" font-size="13" fill="{SUB}">{escape(l1)}</text>'
-                   f'<text x="{x0+16:.1f}" y="148" font-size="13" fill="{SUB}">{escape(l2)}</text>')
+        def P(x, y, z, cx=52, cy=cy, sc=13):
+            a_, b_ = iso(x, y, z)
+            return cx + a_ * sc, cy + b_ * sc
+        out.append(box_faces(P, -0.6, -0.6, -0.1, 1.2, 1.2, 1.2, *tone(col), sw=0.8))
+        out.append(f'<text x="84" y="{cy+6:.1f}" font-size="18" font-weight="700" fill="{INK}">{escape(title)}</text>'
+                   f'<text x="330" y="{cy+6:.1f}" font-size="17" fill="{SUB}">{escape(l1)} {escape(l2)}</text>')
     label = "하는 일: " + "; ".join(f"{t} - {a} {b}" for t, a, b, _ in SKILLS)
     return svg_doc(W, H, "\n".join(out), label)
 
@@ -465,8 +464,8 @@ def build_skills():
 def build_readme(rows):
     skills_alt = "하는 일: " + ", ".join(t for t, *_ in SKILLS)
     table = "\n".join(
-        f'| <a href="https://github.com/{USER}/{n}"><img src="calm/thumb-{n}.svg" width="120" alt=""/></a> '
-        f"| [{n}](https://github.com/{USER}/{n})<br/>{d} | {lang} | {stars} |" for n, d, lang, stars in rows)
+        f'| <a href="https://github.com/{USER}/{n}"><img src="calm/thumb-{n}.svg" width="136" alt=""/></a> '
+        f"| **[{n}](https://github.com/{USER}/{n})**<br/>{d} | {lang} | {stars} |" for n, d, lang, stars in rows)
     return f"""<img src="calm/header.svg" width="100%" alt="{NAME}, 게임 개발 · 3D 모델링 · 레벨 디자인"/>
 
 {INTRO}
