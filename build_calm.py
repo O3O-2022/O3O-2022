@@ -7,7 +7,10 @@ GitHub 프로필 README 생성기 (차분한 버전).
 헤더 한 장만 그림으로 만들고, 나머지는 GitHub 기본 마크다운으로 둡니다.
 저장소 목록·언어·스타는 GitHub API에서 가져옵니다.
 """
+import datetime as dt
 import json
+import os
+import subprocess
 import math
 import pathlib
 import sys
@@ -34,23 +37,52 @@ REPOS = [
     ("EtaCast", "빌드처럼 오래 걸리는 작업의 진행 상황과 남은 시간 보기"),
 ]
 
-# ── 색: 그레이박스 회색 + 이끼색 하나 (플레이어와 동선에만) ──
-GROUND = "#e7e6e2"
-TOP = "#f6f5f2"
-LEFT = "#d3d1cb"
-RIGHT = "#bab8b1"
-EDGE = "#8f8d86"
-INK = "#2a2a28"
-SUB = "#5f5e59"
-NOTE = "#77756f"
-MOSS = "#5c7a3a"
+# ── 색: 프로필 사진에서 뽑음 ──
+#   후드의 밝은 회색 → 바탕, 콘크리트 벽의 청회색 → 상자·글자, 초록 머리 → 강조 하나, 노란 태그 → 목표 깃발만
+GROUND = "#eceeef"
+TOP = "#f8f9f9"
+LEFT = "#d4d9dc"
+RIGHT = "#b6bec4"
+EDGE = "#7c858c"
+INK = "#2b3237"
+SUB = "#4a545b"
+NOTE = "#5f6a72"
+MOSS = "#3f7a34"      # 머리색 (강조)
+TAG = "#a9bb3f"       # 노란 태그 (목표 깃발)
 FONT = "Pretendard,'Pretendard Variable','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif"
+
+
+def token():
+    t = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if t:
+        return t
+    try:
+        return subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except Exception:
+        return ""
+
+
+def headers():
+    h = {"User-Agent": "profile-readme-builder"}
+    t = token()
+    if t:
+        h["Authorization"] = f"bearer {t}"
+    return h
+
+
+def graphql(query):
+    try:
+        req = urllib.request.Request("https://api.github.com/graphql", data=json.dumps({"query": query}).encode(),
+                                     headers={**headers(), "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r).get("data")
+    except Exception:
+        return None
 
 
 def api(path):
     try:
-        req = urllib.request.Request(f"https://api.github.com/{path}",
-                                     headers={"User-Agent": "profile-readme-builder"})
+        req = urllib.request.Request(f"https://api.github.com/{path}", headers=headers())
         with urllib.request.urlopen(req, timeout=10) as r:
             return json.load(r)
     except Exception:
@@ -138,7 +170,7 @@ def build_header():
                f'fill="none" stroke="{MOSS}" stroke-width="1.4"/>')
     gx, gy = rp[-1]
     out.append(f'<line x1="{gx:.1f}" y1="{gy:.1f}" x2="{gx:.1f}" y2="{gy-30:.1f}" stroke="{INK}" stroke-width="1.4"/>'
-               f'<path d="M{gx:.1f},{gy-30:.1f} l14,4.5 l-14,4.5 Z" fill="{MOSS}"/>')
+               f'<path d="M{gx:.1f},{gy-30:.1f} l14,4.5 l-14,4.5 Z" fill="{TAG}" stroke="{INK}" stroke-width=".6"/>')
     # 플레이어 (캡슐) — 동선을 따라 천천히 이동, 동작 줄이기 설정이면 멈춤
     out.append(f'<style>.pl{{offset-path:path("{path}");offset-rotate:0deg;animation:walk 9s linear infinite}}'
                f'@keyframes walk{{0%,8%{{offset-distance:0%}}88%,100%{{offset-distance:100%}}}}'
@@ -151,7 +183,7 @@ def build_header():
         return (f'<line x1="{px:.1f}" y1="{py:.1f}" x2="{tx:.1f}" y2="{ty:.1f}" stroke="{NOTE}" stroke-width="0.8"/>'
                 f'<circle cx="{px:.1f}" cy="{py:.1f}" r="1.8" fill="{NOTE}"/>'
                 f'<text x="{tx + (4 if anchor == "start" else -4):.1f}" y="{ty + 4:.1f}" text-anchor="{anchor}" '
-                f'font-size="12" fill="{NOTE}">{escape(text)}</text>')
+                f'font-size="13" fill="{NOTE}">{escape(text)}</text>')
     jx, jy = P(8.35, 3.0, 2.5)
     px_, py_ = P(8.65, 0.75, 3.35)
     out.append(note(sx - 4, sy - 8, -22, -22, "스폰", "end"))
@@ -159,28 +191,240 @@ def build_header():
     out.append(note(px_, py_, 20, -14, "시야 가림"))
     # 왼쪽 글
     out.append(f'<text x="44" y="126" font-size="40" font-weight="700" fill="{INK}" letter-spacing="-0.8">{NAME}</text>'
-               f'<text x="46" y="160" font-size="16" fill="{SUB}">게임 개발 · 3D 모델링 · 레벨 디자인</text>'
-               f'<text x="46" y="244" font-size="12" fill="{NOTE}">그레이박스 레벨 초안, 1칸 = 1m</text>')
+               f'<text x="46" y="162" font-size="17" fill="{SUB}">게임 개발 · 3D 모델링 · 레벨 디자인</text>'
+               f'<text x="46" y="244" font-size="13" fill="{NOTE}">그레이박스 레벨 초안, 1칸 = 1m</text>')
     body = "\n".join(out)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
             f'role="img" aria-label="{NAME}, 게임 개발자. 회색 상자로 만든 레벨 초안 그림" font-family="{FONT}">\n'
             f'{body}\n</svg>\n')
 
 
+
+
+def svg_doc(w, h, body, label):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+            f'role="img" aria-label="{escape(label)}" font-family="{FONT}">\n{body}\n</svg>\n')
+
+
+def box_faces(P, x, y, z, w, d, h, top=TOP, left=LEFT, right=RIGHT, sw=0.8):
+    """P(x,y,z)->(sx,sy) 투영으로 상자 하나 (앞면 y+d, 오른면 x+w, 윗면)."""
+    def poly(pts, fill):
+        q = " ".join(f"{a:.1f},{b:.1f}" for a, b in pts)
+        return f'<polygon points="{q}" fill="{fill}" stroke="{EDGE}" stroke-width="{sw}" stroke-linejoin="round"/>'
+    return (poly([P(x, y + d, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x, y + d, z + h)], left)
+            + poly([P(x + w, y, z), P(x + w, y + d, z), P(x + w, y + d, z + h), P(x + w, y, z + h)], right)
+            + poly([P(x, y, z + h), P(x + w, y, z + h), P(x + w, y + d, z + h), P(x, y + d, z + h)], top))
+
+
+# ─────────────── 기여 그래프 (그레이박스 지형) ───────────────
+def contributions():
+    q = ('{ user(login: "%s") { contributionsCollection { contributionCalendar { totalContributions '
+         'weeks { contributionDays { date contributionCount } } } } } }' % USER)
+    d = graphql(q)
+    try:
+        cal = d["user"]["contributionsCollection"]["contributionCalendar"]
+        return cal["totalContributions"], [[(c["date"], c["contributionCount"]) for c in w["contributionDays"]]
+                                           for w in cal["weeks"]]
+    except Exception:
+        return 0, []
+
+
+def streaks(weeks):
+    days = [c for w in weeks for c in w]
+    longest = cur = 0
+    for _, n in days:
+        cur = cur + 1 if n else 0
+        longest = max(longest, cur)
+    now = 0
+    tail = days[:]
+    if tail and tail[-1][1] == 0:  # 오늘 아직 안 했으면 어제부터
+        tail = tail[:-1]
+    for _, n in reversed(tail):
+        if not n:
+            break
+        now += 1
+    best = max(days, key=lambda c: c[1]) if days else ("", 0)
+    return longest, now, best
+
+
+def build_graph(total, weeks):
+    W, H = 976, 272
+    out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>']
+    if not weeks:
+        out.append(f'<text x="44" y="150" font-size="14" fill="{NOTE}">기여 기록을 불러오지 못했어요.</text>')
+        return svg_doc(W, H, "".join(out), "기여 그래프")
+    longest, now, best = streaks(weeks)
+    mx = max((n for w in weeks for _, n in w), default=1) or 1
+    nw = len(weeks)
+    # 주(week)는 오른쪽으로, 요일은 앞쪽으로 눕힌 투영
+    ax, ay = 15.4, 1.1   # 주 1칸
+    bx, by = -6.4, 6.2   # 요일 1칸
+    ox, oy = 96, 138
+
+    def P(x, y, z):
+        return ox + x * ax + y * bx, oy + x * ay + y * by - z
+
+    out.append(box_faces(P, -0.3, -0.3, -6, nw + 0.6, 7.6, 6))  # 받침
+    for di in range(7):
+        for wi, w in enumerate(weeks):
+            if di >= len(w):
+                continue
+            date, n = w[di]
+            h = 2 if n == 0 else 6 + 44 * (n / mx) ** 0.7
+            if n == 0:
+                out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, sw=0.5))
+            else:
+                lv = min(3, int(4 * (n / mx) ** 0.5))
+                out.append(box_faces(P, wi + 0.12, di + 0.12, 0, 0.76, 0.76, h, top=MOSS_RAMP[lv],
+                                     left=SIDE_RAMP[lv][0], right=SIDE_RAMP[lv][1], sw=0.5))
+    # 월 표시 (앞쪽 가장자리)
+    seen = set()
+    for wi, w in enumerate(weeks):
+        m = dt.date.fromisoformat(w[0][0]).month
+        if m not in seen and wi > 0:
+            seen.add(m)
+            a, b = P(wi, 7.6, -6)
+            out.append(f'<text x="{a:.1f}" y="{b + 16:.1f}" font-size="12" fill="{NOTE}">{m}월</text>')
+    bd = dt.date.fromisoformat(best[0]) if best[0] else None
+    out.append(f'<text x="44" y="46" font-size="17" font-weight="700" fill="{INK}">최근 1년 기여 {total}회</text>'
+               f'<text x="44" y="70" font-size="14" fill="{SUB}">가장 긴 연속 {longest}일 · 지금 연속 {now}일'
+               + (f' · 가장 많이 한 날 {bd.month}월 {bd.day}일 ({best[1]}회)' if bd and best[1] else "")
+               + '</text>')
+    out.append(f'<text x="{W-36}" y="46" text-anchor="end" font-size="13" fill="{NOTE}">높을수록 그날 기여가 많아요</text>')
+    return svg_doc(W, H, "\n".join(out), f"최근 1년 기여 {total}회. 가장 긴 연속 {longest}일")
+
+
+MOSS_RAMP = ["#cfe0c3", "#9fc28e", "#6a9a55", MOSS]
+SIDE_RAMP = [("#b3c9a4", "#9ab68a"), ("#84aa71", "#6f975c"), ("#557f43", "#466c36"), ("#33652a", "#285221")]
+
+
+# ─────────────── 언어 비율 ───────────────
+def languages(names):
+    tot = {}
+    for n in names:
+        d = api(f"repos/{USER}/{n}/languages") or {}
+        for k, v in d.items():
+            tot[k] = tot.get(k, 0) + v
+    return sorted(tot.items(), key=lambda kv: -kv[1])
+
+
+def build_langs(langs):
+    W, H = 976, 92
+    out = [f'<rect width="{W}" height="{H}" rx="6" fill="{GROUND}"/>',
+           f'<text x="44" y="32" font-size="15" font-weight="700" fill="{INK}">언어</text>'
+           f'<text x="88" y="32" font-size="13" fill="{NOTE}">공개 저장소 코드 양 기준</text>']
+    total = sum(v for _, v in langs) or 1
+    top = langs[:5]
+    rest = total - sum(v for _, v in top)
+    parts = top + ([("기타", rest)] if rest > 0 else [])
+    shades = [MOSS, "#8a8880", "#a8a69f", "#c3c1ba", "#d6d4ce", "#e0ded9"]
+    x0, bw = 44, W - 88
+    x = x0
+    for i, (k, v) in enumerate(parts):
+        w = bw * v / total
+        out.append(f'<rect x="{x:.1f}" y="46" width="{max(w - 2, 1):.1f}" height="10" fill="{shades[i]}"/>')
+        x += w
+    lx = x0
+    for i, (k, v) in enumerate(parts):
+        pct = 100 * v / total
+        label = f"{k} {pct:.0f}%" if pct >= 1 else f"{k} <1%"
+        out.append(f'<rect x="{lx}" y="70" width="8" height="8" fill="{shades[i]}" stroke="{EDGE}" stroke-width=".5"/>'
+                   f'<text x="{lx + 13}" y="78" font-size="13" fill="{SUB}">{escape(label)}</text>')
+        lx += 28 + len(label) * 7.8
+    return svg_doc(W, H, "\n".join(out), "언어 비율: " + ", ".join(f"{k} {100*v/total:.0f}%" for k, v in parts))
+
+
+# ─────────────── 저장소 썸네일 (작은 그레이박스) ───────────────
+THUMBS = {
+    # 쌓인 모듈 (엔진 계층)
+    "Bidulgi-Engine": [(0, 0, 0, 3.2, 3.2, 0.6), (0.4, 0.4, 0.6, 2.4, 2.4, 0.6), (0.8, 0.8, 1.2, 1.6, 1.6, 0.6),
+                       (1.2, 1.2, 1.8, 0.8, 0.8, 0.8, "m")],
+    # 방: 바닥, 벽 두 개, 침대, 쿠션
+    "MiSide-PeaceMode": [(0, 0, 0, 3.4, 3, 0.25), (0, 0, 0.25, 3.4, 0.25, 1.8), (0, 0.25, 0.25, 0.25, 2.75, 1.8),
+                         (1.6, 0.5, 0.25, 1.6, 1.2, 0.5), (2.5, 0.65, 0.75, 0.55, 0.9, 0.25, "m")],
+    # 프레임 두 장 사이에 보간 프레임
+    "AnimeFlow": [(0, 0, 0, 3.8, 2.4, 0.2), (0.3, 0.6, 0.2, 0.2, 1.4, 1.6), (1.8, 0.6, 0.2, 0.2, 1.4, 1.6, "m"),
+                  (3.3, 0.6, 0.2, 0.2, 1.4, 1.6)],
+    # 쓰러진 인형
+    "PeoplePlayground-Korean": [(0, 0, 0, 3.6, 2.6, 0.2), (0.6, 0.9, 0.2, 1.4, 0.7, 0.45),
+                                (2.0, 1.0, 0.2, 0.55, 0.5, 0.45, "m"), (0.0, 0.8, 0.2, 0.6, 0.35, 0.3),
+                                (0.0, 1.25, 0.2, 0.6, 0.35, 0.3), (0.9, 1.6, 0.2, 0.3, 0.6, 0.3)],
+    # 큰·중간·작은 상자 (모델 크기)
+    "Workspace-2.0": [(0, 0, 0, 3.8, 2.4, 0.2), (0.3, 0.5, 0.2, 1.3, 1.3, 1.6), (1.9, 0.75, 0.2, 0.9, 0.9, 1.0),
+                      (3.0, 0.95, 0.2, 0.55, 0.55, 0.55, "m")],
+    # 진행 막대
+    "EtaCast": [(0, 0, 0, 3.8, 2.2, 0.2), (0.3, 0.8, 0.2, 0.5, 0.6, 0.4), (1.0, 0.8, 0.2, 0.5, 0.6, 0.7),
+                (1.7, 0.8, 0.2, 0.5, 0.6, 1.0), (2.4, 0.8, 0.2, 0.5, 0.6, 1.3), (3.1, 0.8, 0.2, 0.5, 0.6, 0.9, "m")],
+}
+
+
+def build_thumb(name):
+    W, H = 160, 100
+    boxes = THUMBS.get(name) or [(0, 0, 0, 3, 3, 0.3), (0.9, 0.9, 0.3, 1.2, 1.2, 1.2, "m")]
+    pts = []
+    for b in boxes:
+        x, y, z, w, d, h = b[:6]
+        for cx in (x, x + w):
+            for cy in (y, y + d):
+                for cz in (z, z + h):
+                    pts.append(iso(cx, cy, cz))
+    minx, maxx = min(p[0] for p in pts), max(p[0] for p in pts)
+    miny, maxy = min(p[1] for p in pts), max(p[1] for p in pts)
+    s = min((W - 28) / (maxx - minx), (H - 22) / (maxy - miny))
+    ox = (W - (maxx - minx) * s) / 2 - minx * s
+    oy = (H - (maxy - miny) * s) / 2 - miny * s
+
+    def P(x, y, z):
+        a, b = iso(x, y, z)
+        return ox + a * s, oy + b * s
+
+    out = [f'<rect width="{W}" height="{H}" rx="4" fill="{GROUND}"/>']
+    order = [boxes[0]] + sorted(boxes[1:], key=lambda b: (b[0] + b[3] / 2) + (b[1] + b[4] / 2) + b[2] * 0.01)
+    for b in order:
+        x, y, z, w, d, h = b[:6]
+        if len(b) > 6:
+            out.append(box_faces(P, x, y, z, w, d, h, top="#9fc28e", left="#6a9a55", right=MOSS, sw=0.7))
+        else:
+            out.append(box_faces(P, x, y, z, w, d, h, sw=0.7))
+    return svg_doc(W, H, "\n".join(out), name)
+
+
+SKILLS = [
+    ("3D 모델링 · 애니메이션", "Blender로 캐릭터와 소품을 만들고 움직임을 붙여요"),
+    ("레벨 디자인", "그레이박스로 공간과 동선을 먼저 짜보고 다듬어요"),
+    ("게임 기획", "시스템과 규칙을 문서로 정리해요"),
+    ("게임 개발", "Unity (C#), Unreal Engine (C++), 직접 만드는 엔진 (C++)"),
+    ("영상 편집", "만든 걸 트레일러나 작업 기록 영상으로 남겨요"),
+]
+
+
 def build_readme(rows):
+    skills = "\n".join(f"| {k} | {v} |" for k, v in SKILLS)
     table = "\n".join(
-        f"| [{n}](https://github.com/{USER}/{n}) | {d} | {lang} | {stars} |" for n, d, lang, stars in rows)
+        f'| <a href="https://github.com/{USER}/{n}"><img src="calm/thumb-{n}.svg" width="120" alt=""/></a> '
+        f"| [{n}](https://github.com/{USER}/{n})<br/>{d} | {lang} | {stars} |" for n, d, lang, stars in rows)
     return f"""<img src="calm/header.svg" width="100%" alt="{NAME}, 게임 개발 · 3D 모델링 · 레벨 디자인"/>
 
 {INTRO}
 
-**쓰는 도구** &nbsp; {TOOLS}
+### 하는 일
+
+| 분야 | 내용 |
+|---|---|
+{skills}
 
 ### 저장소
 
-| 이름 | 설명 | 언어 | ★ |
+| | 이름 · 설명 | 언어 | ★ |
 |---|---|---|---:|
 {table}
+
+### 활동
+
+<img src="calm/contrib.svg" width="100%" alt="최근 1년 기여 그래프"/>
+<img src="calm/langs.svg" width="100%" alt="언어 비율"/>
+
+<sub>그림은 매일 자동으로 다시 그려져요 · <code>build_calm.py</code></sub>
 """
 
 
@@ -195,9 +439,18 @@ def main():
     rows = [(n, descs.get(n) or (info.get(n, {}).get("description") or ""),
              info.get(n, {}).get("language") or "", info.get(n, {}).get("stargazers_count", 0)) for n in names]
     OUT.mkdir(exist_ok=True)
-    (OUT / "header.svg").write_text(build_header(), encoding="utf-8")
+    total, weeks = contributions()
+    files = {"header.svg": build_header(), "contrib.svg": build_graph(total, weeks),
+             "langs.svg": build_langs(languages(names))}
+    for n in names:
+        files[f"thumb-{n}.svg"] = build_thumb(n)
+    for old in OUT.glob("thumb-*.svg"):
+        if old.name not in files:
+            old.unlink()
+    for f, s in files.items():
+        (OUT / f).write_text(s, encoding="utf-8")
     (ROOT / "README.md").write_text(build_readme(rows), encoding="utf-8")
-    print("생성 완료: calm/header.svg + README.md ·", [r[0] for r in rows])
+    print("생성 완료:", ", ".join(files), "+ README.md · 기여", total)
 
 
 if __name__ == "__main__":
