@@ -9,6 +9,7 @@ GitHub 프로필 README 생성기 (field 버전, 애니메이션).
 데이터 가져오는 부분(API, 언어)은 build_calm.py 것을 그대로 씁니다.
 """
 import datetime as dt
+import hashlib
 import math
 import pathlib
 import re
@@ -589,7 +590,11 @@ def main():
             old.unlink()
     for f, s in files.items():
         (OUT / f).write_text(s, encoding="utf-8")
-    (ROOT / "README.md").write_text(build_readme([(n, d) for n, d, *_ in rows]), encoding="utf-8")
+    readme = build_readme([(n, d) for n, d, *_ in rows])
+    # GitHub 이미지 캐시(camo)는 주소 단위라, 내용 해시를 붙여 바뀐 그림만 새로 받게 함
+    for f, s in files.items():
+        readme = readme.replace(f'src="field/{f}"', f'src="field/{f}?v={hashlib.sha1(s.encode()).hexdigest()[:8]}"')
+    (ROOT / "README.md").write_text(readme, encoding="utf-8")
     print("생성 완료:", ", ".join(files), "+ README.md · 기여", total)
 
 
