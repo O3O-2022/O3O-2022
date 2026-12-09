@@ -1,6 +1,10 @@
-<img src="field/header.svg" width="100%" alt="Yogurt-Kr, 게임 개발 · 3D 모델링 · 레벨 디자인"/>
+<img src="field/header.svg" width="100%" alt="Yogurt-Kr, 7년 차 게임 개발자 · 기획 · 개발 · 검토"/>
 
-블렌더로 모델링하고 애니메이션을 만들고, Unity와 Unreal에서 레벨을 짜고 기획합니다. 만든 건 영상으로 편집해서 남겨요. 요즘은 C++로 작은 게임 엔진 [Bidulgi-Engine](https://github.com/O3O-2022/Bidulgi-Engine)을 만들고 있습니다.
+7년 차 게임 개발자입니다. AI가 나온 뒤로 하는 일이 셋으로 늘었어요. 무엇을 왜 만들지 정하는 **기획자**, 직접 짜는 **개발자**, AI가 만든 결과물을 읽고 고르는 **검토자**. 블렌더로 모델링하고, Unity와 Unreal에서 레벨을 짜고, 만든 건 영상으로 남겨요. 요즘은 C++로 작은 게임 엔진 [Bidulgi-Engine](https://github.com/O3O-2022/Bidulgi-Engine)을 만들고 있습니다.
+
+<br/>
+
+<img src="field/roles.svg" width="100%" alt="AI 이후의 세 자리: 기획자, 개발자, 검토자"/>
 
 <br/>
 
@@ -12,7 +16,7 @@
 
 <p><a href="https://github.com/O3O-2022/Bidulgi-Engine"><img src="field/repo-Bidulgi-Engine.svg" width="49%" alt="Bidulgi-Engine: 텍스트 기반 범용 게임 엔진. 아직 프리알파"/></a>&nbsp;<a href="https://github.com/O3O-2022/MiSide-PeaceMode"><img src="field/repo-MiSide-PeaceMode.svg" width="49%" alt="MiSide-PeaceMode: MiSide 비공식 평화 모드 (BepInEx 플러그인)"/></a></p>
 <p><a href="https://github.com/O3O-2022/AnimeFlow"><img src="field/repo-AnimeFlow.svg" width="49%" alt="AnimeFlow: RIFE 프레임 보간으로 애니메이션을 부드럽게"/></a>&nbsp;<a href="https://github.com/O3O-2022/PeoplePlayground-Korean"><img src="field/repo-PeoplePlayground-Korean.svg" width="49%" alt="PeoplePlayground-Korean: People Playground 비공식 한국어 패치"/></a></p>
-<p><a href="https://github.com/O3O-2022/Workspace-2.0"><img src="field/repo-Workspace-2.0.svg" width="49%" alt="Workspace-2.0: Claude Code 서브세션을 알맞은 모델에 나눠 주는 스킬"/></a>&nbsp;<a href="https://github.com/O3O-2022/EtaCast"><img src="field/repo-EtaCast.svg" width="49%" alt="EtaCast: 빌드처럼 오래 걸리는 작업의 진행 상황과 남은 시간 보기"/></a></p>
+<p><a href="https://github.com/O3O-2022/Workspace-2.0"><img src="field/repo-Workspace-2.0.svg" width="49%" alt="Workspace-2.0: Claude Code 서브세션을 알맞은 모델에 나눠 주는 스킬"/></a></p>
 
 <br/>
 

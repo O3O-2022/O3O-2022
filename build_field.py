@@ -1,15 +1,19 @@
 """
-GitHub 프로필 README 생성기 (field 버전).
+GitHub 프로필 README 생성기 (field 버전, 애니메이션).
 
     python build_field.py
 
 색은 프로필 사진에서 뽑았습니다: 초록 머리, 흰 후드, 가슴의 노란 연두 태그, 짙은 옷/배경.
-데이터 가져오는 부분(API, 기여, 언어)은 build_calm.py 것을 그대로 씁니다.
+움직임은 SVG 안의 CSS 애니메이션이라 README 이미지로도 재생됩니다 (JS 없음).
+'동작 줄이기' 설정을 켠 사람에게는 멈춘 완성 화면이 보입니다.
+데이터 가져오는 부분(API, 언어)은 build_calm.py 것을 그대로 씁니다.
 """
 import datetime as dt
 import math
 import pathlib
+import re
 import sys
+import urllib.request
 from xml.sax.saxutils import escape
 
 from build_calm import REPOS, USER, NAME, api, contributions, streaks, languages
@@ -17,19 +21,20 @@ from build_calm import REPOS, USER, NAME, api, contributions, streaks, languages
 ROOT = pathlib.Path(__file__).parent
 OUT = ROOT / "field"
 W = 840
+HIDE = {"EtaCast"}  # 목록에서 뺄 저장소
 
 # ── 색 ──
-BG = "#121618"        # 짙은 옷 / 배경
+BG = "#121618"
 CARD = "#181d20"
 LINE = "#262e32"
-CELL = "#1f2629"      # 기여 0칸
-HOOD = "#eef1f0"      # 흰 후드 → 본문 글자
+CELL = "#1f2629"
+HOOD = "#eef1f0"
 MUTED = "#8a979c"
 DIM = "#5d6a6f"
-GREEN = "#4caf3c"     # 머리
+GREEN = "#4caf3c"
 GREEN_DK = "#2c7429"
 GREEN_LT = "#93d266"
-LIME = "#d6e93a"      # 가슴 태그
+LIME = "#d6e93a"
 SKIN = "#f0c9b4"
 
 SANS = ("Inter,'Pretendard Variable',Pretendard,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',"
@@ -37,9 +42,61 @@ SANS = ("Inter,'Pretendard Variable',Pretendard,'Segoe UI','Apple SD Gothic Neo'
 MONO = ("'JetBrains Mono','SF Mono','Cascadia Mono',Consolas,'D2Coding','Malgun Gothic',"
         "ui-monospace,monospace")
 
-INTRO = ("블렌더로 모델링하고 애니메이션을 만들고, Unity와 Unreal에서 레벨을 짜고 기획합니다. "
-         "만든 건 영상으로 편집해서 남겨요. 요즘은 C++로 작은 게임 엔진 "
-         f"[Bidulgi-Engine](https://github.com/{USER}/Bidulgi-Engine)을 만들고 있습니다.")
+# ── 움직임 ──
+SNAP = "cubic-bezier(.34,1.56,.64,1)"     # 살짝 넘쳤다 돌아오는 (쫀득)
+SNAP2 = "cubic-bezier(.2,1.9,.4,1)"       # 더 세게 튕기는
+OUT_ = "cubic-bezier(.16,1,.3,1)"         # 빠르게 들어와 부드럽게 멈춤
+INOUT = "cubic-bezier(.65,0,.35,1)"
+
+BASE_CSS = (
+    ".fb{transform-box:fill-box;transform-origin:center}"
+    ".fl{transform-box:fill-box;transform-origin:left center}"
+    ".fbm{transform-box:fill-box;transform-origin:center bottom}"
+    "@keyframes fadeIn{from{opacity:0}}"
+    "@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}}"
+    "@keyframes slideL{from{opacity:0;transform:translateX(-26px)}}"
+    "@keyframes slideR{from{opacity:0;transform:translateX(26px)}}"
+    "@keyframes rise{from{transform:translateY(1.25em)}}"
+    "@keyframes growX{from{transform:scaleX(0)}}"
+    "@keyframes flipY{from{opacity:0;transform:scaleY(0)}}"
+    "@keyframes pop{0%{opacity:0;transform:scale(.55)}55%{opacity:1;transform:scale(1.12)}"
+    "75%{transform:scale(.96)}100%{transform:none}}"
+    "@keyframes cardIn{0%{opacity:0;transform:translateY(18px) scale(.96)}60%{opacity:1;"
+    "transform:translateY(-3px) scale(1.01)}100%{transform:none}}"
+    "@keyframes stamp{0%{opacity:0;transform:scale(2.2) rotate(-14deg)}55%{opacity:1;"
+    "transform:scale(.86) rotate(4deg)}75%{transform:scale(1.06) rotate(-1deg)}100%{transform:none}}"
+    "@keyframes drop{0%{opacity:0;transform:translateY(-22px) scaleY(1.25) scaleX(.85)}"
+    "55%{opacity:1;transform:translateY(0) scaleY(.78) scaleX(1.15)}75%{transform:scaleY(1.06) scaleX(.97)}"
+    "100%{transform:none}}"
+    "@keyframes draw{from{stroke-dashoffset:1}}"
+    "@keyframes blink{50%{opacity:0}}"
+    "@keyframes march{to{stroke-dashoffset:-20}}"
+    "@keyframes twinkle{0%,82%,100%{transform:none}88%{transform:scale(1.45) rotate(72deg)}"
+    "94%{transform:scale(.9) rotate(72deg)}}"
+    "@keyframes ring{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(2.6)}}"
+    "@keyframes shine{0%{transform:translateX(0) skewX(-20deg)}14%,100%{transform:translateX(1000px) skewX(-20deg)}}"
+)
+REDUCE = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+
+
+def a(name, dur, delay=0.0, ease=SNAP, loop=False):
+    return f"{name} {dur}s {ease} {delay:.2f}s {'infinite' if loop else '1'} both"
+
+
+def st(*anims, extra=""):
+    return f' style="animation:{", ".join(anims)}{";" + extra if extra else ""}"'
+
+
+INTRO = ("7년 차 게임 개발자입니다. AI가 나온 뒤로 하는 일이 셋으로 늘었어요. "
+         "무엇을 왜 만들지 정하는 **기획자**, 직접 짜는 **개발자**, AI가 만든 결과물을 읽고 고르는 **검토자**. "
+         "블렌더로 모델링하고, Unity와 Unreal에서 레벨을 짜고, 만든 건 영상으로 남겨요. "
+         f"요즘은 C++로 작은 게임 엔진 [Bidulgi-Engine](https://github.com/{USER}/Bidulgi-Engine)을 만들고 있습니다.")
+
+ROLES = [  # (이름, 영문, 설명)
+    ("기획자", "PLAN", "무엇을 왜 만들지 정하고 AI에게 넘길 설계와 규칙을 씁니다"),
+    ("개발자", "BUILD", "7년 동안 직접 짜 온 손으로, 지금은 AI와 같이 짭니다"),
+    ("검토자", "REVIEW", "AI가 만든 코드와 결과물을 읽고, 고르고, 고칩니다"),
+]
 
 SKILLS = [  # (분야, 한 줄 설명, 도구)
     ("3D 모델링 · 애니메이션", "캐릭터와 소품을 만들고 움직임까지 붙입니다", "Blender"),
@@ -54,10 +111,18 @@ LANG_COLORS = {"C++": GREEN, "C#": LIME, "Python": HOOD, "C": GREEN_LT, "HTML": 
 EXTRA = [GREEN_DK, "#a7b4b8", SKIN, GREEN_LT, DIM]
 
 
-def svg(h, body, label, defs=""):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}" '
-            f'role="img" aria-label="{escape(label)}">\n<title>{escape(label)}</title>\n'
-            f'<defs>{defs}</defs>\n{body}\n</svg>\n')
+PAD = 32
+
+
+def svg(h, body, label_, css="", defs="", w=W, panel=False):
+    """panel=True: 짙은 판 위에 올려서 라이트 테마에서도 보이게."""
+    if panel:
+        body = (f'<rect x=".5" y=".5" width="{w + 2 * PAD - 1}" height="{h + 2 * PAD - 1}" rx="16" fill="{BG}" '
+                f'stroke="{LINE}"{st(a("fadeIn", .4, 0, "ease-out"))}/><g transform="translate({PAD} {PAD})">{body}</g>')
+        w, h = w + 2 * PAD, h + 2 * PAD
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+            f'role="img" aria-label="{escape(label_)}">\n<title>{escape(label_)}</title>\n'
+            f'<defs><style>{BASE_CSS}{css}{REDUCE}</style>{defs}</defs>\n{body}\n</svg>\n')
 
 
 def text(x, y, s, size=14, fill=HOOD, weight=400, font=SANS, anchor="start", ls=0, extra=""):
@@ -66,7 +131,6 @@ def text(x, y, s, size=14, fill=HOOD, weight=400, font=SANS, anchor="start", ls=
 
 
 def tw(s, size):
-    """대략적인 글자 폭 (한글은 1em, 나머지 0.56em)."""
     return sum(size if ord(c) > 0x1100 else size * 0.6 for c in s)
 
 
@@ -82,68 +146,199 @@ def wrap(s, size, width):
     return lines + [cur] if cur else lines
 
 
-def label(x, y, num, title):
-    return (text(x, y, num, 12, LIME, 500, MONO, ls=1) +
-            text(x + 28, y, title.upper(), 12, MUTED, 500, MONO, ls=2))
+def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
+    """섹션 이름표: 번호는 뒤집히며, 제목은 가림막 뒤에서 미끄러져 나옵니다."""
+    return (f'<g class="fb"{st(a("flipY", .5, delay, SNAP2))}>{text(x, y, num, 12, ncol, 500, MONO, ls=1)}</g>'
+            f'<clipPath id="{uid}"><rect x="{x + 24}" y="{y - 16}" width="600" height="22"/></clipPath>'
+            f'<g clip-path="url(#{uid})"><g{st(a("slideL", .6, delay + .12, OUT_))}>'
+            f'{text(x + 28, y, title, 13, MUTED, 600, SANS)}</g></g>')
 
 
 # ─────────────── 헤더 ───────────────
 def build_header():
     h = 320
-    tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
-    seg = 520  # 테이프 문구 한 번의 길이 (textLength로 고정 → 이음매 없음)
-    strands = [  # 머리카락 결처럼 비스듬히 지나가는 굵은 선 (x1, y1, x2, y2, 두께, 색)
+    css = ""
+    # 머리카락 결 (x1, y1, x2, y2, 두께, 색): 아래에서 휙 들어와서, 그다음엔 계속 살랑살랑
+    strands = [
         (520, 360, 760, -40, 64, GREEN_DK),
         (585, 380, 845, -30, 58, GREEN),
         (660, 390, 900, 10, 40, GREEN_LT),
         (735, 380, 930, 40, 22, GREEN),
         (470, 380, 640, 80, 12, GREEN_LT),
     ]
-    s = "".join(f'<line x1="{a}" y1="{b}" x2="{c}" y2="{d}" stroke="{col}" stroke-width="{w}" '
-                f'stroke-linecap="round"/>' for a, b, c, d, w, col in strands)
-    # 앞머리 핀 (사진 속 흰 S자 핀)
-    pin = (f'<path d="M 700 92 q 22 -16 38 0 q 14 14 -6 24 l -26 12 q -20 10 -6 24 q 16 16 38 0" '
-           f'fill="none" stroke="{HOOD}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>')
+    s = ""
+    for i, (x1, y1, x2, y2, wd, col) in enumerate(strands):
+        dx, dy = (x2 - x1) * .55, (y2 - y1) * .55
+        css += (f"@keyframes sw{i}{{0%{{opacity:0;transform:translate({-dx:.0f}px,{-dy:.0f}px)}}"
+                f"65%{{opacity:1;transform:translate({dx * .04:.1f}px,{dy * .04:.1f}px)}}100%{{transform:none}}}}"
+                f"@keyframes sy{i}{{from{{transform:rotate(-1.3deg)}}to{{transform:rotate(1.3deg)}}}}")
+        s += (f'<g{st(a(f"sw{i}", .9, .15 + i * .07, OUT_))}>'
+              f'<g{st(a(f"sy{i}", 4.5 + i * .7, -i * 1.3, INOUT, True).replace(" both", " both alternate"), extra=f"transform-origin:{x1}px {y1}px")}>'
+              f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{col}" stroke-width="{wd}" '
+              f'stroke-linecap="round"/></g></g>')
+    # 집중선: 시작할 때, 그리고 9초마다 휙 지나감
+    zips = ""
+    for i, (x, y, ln) in enumerate([(560, 250, 90), (640, 170, 130), (700, 280, 70), (780, 130, 110), (610, 90, 60)]):
+        ux, uy = .515, -.857
+        css += (f"@keyframes zp{i}{{0%{{opacity:0;transform:translate({-ux * 260:.0f}px,{-uy * 260:.0f}px)}}"
+                f"2%{{opacity:.9}}6%,100%{{opacity:0;transform:translate({ux * 260:.0f}px,{uy * 260:.0f}px)}}}}")
+        zips += (f'<line x1="{x}" y1="{y}" x2="{x + ux * ln:.0f}" y2="{y + uy * ln:.0f}" stroke="{HOOD if i % 2 else LIME}" '
+                 f'stroke-width="{2 if i % 2 else 3}" stroke-linecap="round" opacity="0"'
+                 f'{st(a(f"zp{i}", 9, .1 + i * .06, "linear", True))}/>')
+    # 앞머리 핀: 펜으로 그려지고, 5초마다 흔들
+    css += ("@keyframes wig{0%,80%,100%{transform:none}84%{transform:rotate(-16deg)}88%{transform:rotate(11deg)}"
+            "92%{transform:rotate(-6deg)}96%{transform:rotate(2deg)}}")
+    pin = (f'<g class="fb"{st(a("wig", 5, 2.4, "ease-in-out", True))}>'
+           f'<path d="M 700 92 q 22 -16 38 0 q 14 14 -6 24 l -26 12 q -20 10 -6 24 q 16 16 38 0" pathLength="1" '
+           f'stroke-dasharray="1" fill="none" stroke="{HOOD}" stroke-width="7" stroke-linecap="round" '
+           f'stroke-linejoin="round"{st(a("draw", .8, 1.1, OUT_))}/></g>')
+    # 자는 중 Zzz
+    css += ("@keyframes zz{0%{opacity:0;transform:translate(0,8px) scale(.5)}20%{opacity:1}"
+            "100%{opacity:0;transform:translate(16px,-38px) scale(1.15)}}")
+    zzz = "".join(f'<g class="fb"{st(a("zz", 3.6, 2.2 + i * 1.2, "ease-out", True))}>'
+                  f'{text(778 + i * 6, 150 - i * 4, "z", 14 + i * 4, HOOD, 700, MONO)}</g>' for i in range(3))
+    # 테이프: 오른쪽에서 튕기듯 들어와 흐름
+    tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
+    seg = 520
+    css += (".run{animation:run 24s linear infinite}"
+            f"@keyframes run{{to{{transform:translateX(-{seg}px)}}}}"
+            "@keyframes tapeIn{0%{transform:translateX(660px)}62%{transform:translateX(-18px)}"
+            "80%{transform:translateX(6px)}100%{transform:none}}")
     reps = "".join(text(i * seg, 0, tape, 13, BG, 700, MONO, extra=f'textLength="{seg}" lengthAdjust="spacing"')
                    for i in range(4))
-    tape_g = (f'<g transform="translate(430 268) rotate(-9)">'
+    tape_g = (f'<g transform="translate(430 268) rotate(-9)"><g{st(a("tapeIn", .85, 1.0, "cubic-bezier(.2,.8,.2,1)"))}>'
               f'<rect x="-40" y="-21" width="560" height="32" fill="{LIME}"/>'
-              f'<g clip-path="url(#tapeclip)"><g class="run" transform="translate(0 0)">{reps}</g></g></g>')
-    defs = (f'<clipPath id="card"><rect width="{W}" height="{h}" rx="16"/></clipPath>'
-            f'<clipPath id="tapeclip"><rect x="-40" y="-21" width="560" height="32"/></clipPath>'
-            '<style>.run{animation:run 24s linear infinite}'
-            f'@keyframes run{{from{{transform:translateX(0)}}to{{transform:translateX(-{seg}px)}}}}'
-            '@media (prefers-reduced-motion:reduce){.run{animation:none}}</style>')
-    meta = [("NOW", "Bidulgi-Engine"), ("TOOLS", "Blender · Unity · Unreal"), ("LANG", "C++ · C# · Python")]
+              f'<g clip-path="url(#tapeclip)"><g class="run">{reps}</g></g></g></g>')
+    # 이름: 라임 바가 쓸고 지나가면 가림막 뒤에서 솟아오름 + 주기적으로 반짝
+    nw = tw(NAME, 76) * .95
+    css += ("@keyframes wipe{0%{opacity:1;transform:scaleX(0);transform-origin:left center}"
+            "45%{opacity:1;transform:scaleX(1);transform-origin:left center}"
+            "55%{opacity:1;transform:scaleX(1);transform-origin:right center}"
+            "100%{opacity:1;transform:scaleX(0);transform-origin:right center}}"
+            "@keyframes riseN{0%{transform:translateY(110px)}70%{transform:translateY(-6px)}100%{transform:none}}"
+            "@keyframes type{from{transform:scaleX(0)}}")
+    name_t = text(44, 140, NAME, 76, HOOD, 800, SANS, ls=-3)
+    name = (f'<g clip-path="url(#nameband)"><g{st(a("riseN", .8, .5, OUT_))}>{name_t}</g></g>'
+            f'<rect x="44" y="76" width="{nw:.0f}" height="78" fill="{LIME}" opacity="0" class="fb"'
+            f'{st(a("wipe", .75, .18, INOUT))}/>'
+            f'<g clip-path="url(#nameclip)"><rect x="-120" y="60" width="60" height="110" fill="{HOOD}" opacity=".5"'
+            f'{st(a("shine", 7, 2.2, "ease-in-out", True))}/></g>')
+    top = f"{USER.upper()}  /  GAME DEV  ·  7 YRS"
+    toplabel = (f'<g clip-path="url(#typeclip)">{text(48, 62, top, 12, MUTED, 500, MONO, ls=2)}</g>')
+    meta = [("ROLE", "Plan · Build · Review"), ("NOW", "Bidulgi-Engine"), ("TOOLS", "Blender · Unity · Unreal")]
     m = ""
     for i, (k, v) in enumerate(meta):
         y = 240 + i * 24
-        m += text(48, y, k, 11, DIM, 500, MONO, ls=2) + text(110, y, v, 13, HOOD, 400, MONO)
-    body = (f'<g clip-path="url(#card)"><rect width="{W}" height="{h}" fill="{BG}"/>'
-            f'<g opacity=".96">{s}</g>{pin}{tape_g}</g>'
+        m += (f'<g{st(a("fadeUp", .6, 1.35 + i * .1, SNAP))}>'
+              + text(48, y, k, 11, DIM, 500, MONO, ls=2) + text(110, y, v, 13, HOOD, 400, MONO) + "</g>")
+    cx = 110 + tw(meta[-1][1], 13) + 6
+    m += f'<rect x="{cx:.0f}" y="{240 + 2 * 24 - 11}" width="7" height="13" fill="{LIME}"{st(a("blink", 1, 1.9, "step-end", True))}/>'
+    sub = (f'<rect x="48" y="185" width="40" height="5" fill="{LIME}" class="fl"{st(a("growX", .55, 1.0, SNAP2))}/>'
+           f'<g{st(a("slideL", .7, 1.1, OUT_))}>{text(100, 192, "7년 차 게임 개발자 · 기획하고, 만들고, 검토합니다", 16, MUTED, 500)}</g>')
+    defs = (f'<clipPath id="card"><rect width="{W}" height="{h}" rx="16"/></clipPath>'
+            f'<clipPath id="tapeclip"><rect x="-40" y="-21" width="560" height="32"/></clipPath>'
+            f'<clipPath id="nameband"><rect x="30" y="56" width="560" height="104"/></clipPath>'
+            f'<clipPath id="nameclip">{name_t}</clipPath>'
+            f'<clipPath id="typeclip"><rect x="48" y="48" width="{tw(top, 12) + 40:.0f}" height="20" class="fl"'
+            f'{st(a("type", 1.0, .25, f"steps({len(top)},end)"))}/></clipPath>')
+    body = (f'<g clip-path="url(#card)"><rect width="{W}" height="{h}" fill="{BG}"{st(a("fadeIn", .4, 0, "ease-out"))}/>'
+            f'<g opacity=".96">{s}</g>{zips}{pin}{zzz}{tape_g}</g>'
             f'<rect x=".5" y=".5" width="{W - 1}" height="{h - 1}" rx="16" fill="none" stroke="{LINE}"/>'
-            + text(48, 62, f"{USER.upper()}  /  GAME DEV", 12, MUTED, 500, MONO, ls=2)
-            + text(44, 140, NAME, 76, HOOD, 800, SANS, ls=-3)
-            + f'<rect x="48" y="185" width="40" height="5" fill="{LIME}"/>'
-            + text(100, 192, "게임 개발 · 3D 모델링 · 레벨 디자인", 17, MUTED, 500)
-            + m)
-    return svg(h, body, f"{NAME}, 게임 개발 · 3D 모델링 · 레벨 디자인", defs)
+            + toplabel + name + sub + m)
+    return svg(h, body, f"{NAME}, 7년 차 게임 개발자 · 기획 · 개발 · 검토", css, defs)
+
+
+# ─────────────── 세 자리 (기획 → 개발 → 검토) ───────────────
+def build_roles():
+    h = 270
+    P = 7.5  # 한 바퀴 시간
+    cw, gap, y0, chh = 240, 30, 76, 140
+    xs = [(W - 3 * cw - 2 * gap) / 2 + i * (cw + gap) for i in range(3)]
+    cs = [x + cw / 2 for x in xs]
+    step = cw + gap
+    win = [(6, 29), (33, 60), (64, 90)]  # 각 카드가 켜지는 구간(%)
+    css = (f"@keyframes tok{{0%{{opacity:0;transform:translateX(0)}}5%{{opacity:1}}26%{{transform:translateX(0)}}"
+           f"31%{{transform:translateX({step + 14}px)}}34%{{transform:translateX({step}px)}}57%{{transform:translateX({step}px)}}"
+           f"62%{{transform:translateX({2 * step + 14}px)}}65%{{transform:translateX({2 * step}px)}}86%{{opacity:1;"
+           f"transform:translateX({2 * step}px)}}93%,100%{{opacity:0;transform:translateX({2 * step}px)}}}}"
+           "@keyframes ret{0%,86%{opacity:.25}90%{opacity:1}100%{opacity:.25}}")
+    for i, (s0, s1) in enumerate(win):
+        css += (f"@keyframes on{i}{{0%,{s0 - 1}%{{opacity:0}}{s0}%{{opacity:1}}{s1}%{{opacity:1}}{s1 + 2}%,100%{{opacity:0}}}}"
+                f"@keyframes bump{i}{{0%,{s0 - 1}%{{transform:none}}{s0 + 2}%{{transform:translateY(-6px)}}"
+                f"{s0 + 5}%{{transform:translateY(1px)}}{s0 + 7}%,100%{{transform:none}}}}")
+    b = label(0, 20, "01", "AI 이후, 한 사람이 세 자리를 오갑니다")
+    # 위쪽 레일 + 토큰
+    b += (f'<line x1="{cs[0]}" y1="54" x2="{cs[2]}" y2="54" stroke="{LINE}" stroke-width="2" class="fl"'
+          f'{st(a("growX", .9, .3, OUT_))}/>')
+    for c in cs:
+        b += f'<circle cx="{c}" cy="54" r="3" fill="{DIM}"/>'
+    b += (f'<g{st(a("fadeIn", .3, 1.6, "ease-out"))}><circle cx="{cs[0]}" cy="54" r="7" fill="{LIME}"'
+          f'{st(a("tok", P, 1.6, "cubic-bezier(.5,0,.2,1)", True))}/></g>')
+    # 카드
+    for i, ((name, en, desc), x) in enumerate(zip(ROLES, xs)):
+        d = .35 + i * .14
+        inner = (f'<rect x="{x + .5}" y="{y0 + .5}" width="{cw - 1}" height="{chh - 1}" rx="12" fill="{CARD}" stroke="{LINE}"/>'
+                 f'<rect x="{x + .5}" y="{y0 + .5}" width="{cw - 1}" height="{chh - 1}" rx="12" fill="none" '
+                 f'stroke="{LIME}" stroke-width="1.5" opacity="0"{st(a(f"on{i}", P, 1.6, "linear", True))}/>'
+                 + text(x + 22, y0 + 34, f"{i + 1:02d}", 11, DIM, 500, MONO, ls=1)
+                 + text(x + cw - 22, y0 + 34, en, 11, GREEN_LT, 600, MONO, "end", ls=2)
+                 + text(x + 22, y0 + 68, name, 24, HOOD, 800, SANS, ls=-.5))
+        for j, ln in enumerate(wrap(desc, 13, cw - 44)[:3]):
+            inner += text(x + 22, y0 + 94 + j * 19, ln, 13, MUTED)
+        b += (f'<g class="fb"{st(a("cardIn", .7, d, SNAP))}><g{st(a(f"bump{i}", P, 1.6, "ease-out", True))}>'
+              f'{inner}</g></g>')
+    # 사이 화살표
+    for i in range(2):
+        ax = xs[i] + cw + gap / 2
+        b += (f'<g{st(a("fadeIn", .4, .9 + i * .1, "ease-out"))}>'
+              f'<path d="M {ax - 6} {y0 + chh / 2 - 6} l 6 6 l -6 6" fill="none" stroke="{DIM}" stroke-width="2" '
+              f'stroke-linecap="round" stroke-linejoin="round"/></g>')
+    # 되돌아가는 화살표 (검토 → 다시 기획)
+    yb = y0 + chh + 14
+    path = f"M {cs[2]} {yb} C {cs[2]} {yb + 34}, {cs[0]} {yb + 34}, {cs[0]} {yb}"
+    b += (f'<g{st(a("ret", P, 1.6, "linear", True))}>'
+          f'<path d="{path}" fill="none" stroke="{GREEN}" stroke-width="2" stroke-dasharray="6 4"'
+          f'{st(a("march", .8, 0, "linear", True))}/>'
+          f'<path d="M {cs[0] - 6} {yb + 8} l 6 -8 l 6 8" fill="none" stroke="{GREEN}" stroke-width="2" '
+          f'stroke-linecap="round" stroke-linejoin="round"/></g>')
+    b += (f'<g{st(a("fadeIn", .5, 1.4, "ease-out"))}><rect x="{W / 2 - 64}" y="{yb + 15}" width="128" height="22" rx="11" fill="{BG}"/>'
+          + text(W / 2, yb + 30, "다시 기획으로", 12, GREEN_LT, 600, SANS, "middle") + "</g>")
+    return svg(h, b, "AI 이후의 세 자리: " + " → ".join(f"{n}({d})" for n, _, d in ROLES), css, panel=True)
 
 
 # ─────────────── 하는 일 ───────────────
 def build_skills():
     row, top = 58, 56
-    h = top + row * len(SKILLS) + 8
-    b = label(0, 20, "01", "하는 일")
+    n = len(SKILLS)
+    h = top + row * n + 8
+    b = label(0, 20, "02", "하는 일", uid="lb2")
+    # 게임 메뉴 커서: 줄을 하나씩 톡톡 내려감
+    P = 1.4 * n
+    kf = []
+    for i in range(n):
+        p0 = 100 * i / n
+        y = i * row
+        kf.append(f"{p0:.1f}%{{transform:translateY({y}px)}}")
+        if i + 1 < n:
+            kf.append(f"{p0 + 100 / n - 4:.1f}%{{transform:translateY({y}px)}}")
+            kf.append(f"{p0 + 100 / n - 1.5:.1f}%{{transform:translateY({y + row + 5}px)}}")
+    kf.append(f"{100 - 5:.1f}%{{transform:translateY({(n - 1) * row}px)}}")
+    kf.append(f"100%{{transform:translateY(0)}}")
+    css = "@keyframes cur{" + "".join(kf) + "}"
     for i, (title, desc, tools) in enumerate(SKILLS):
         y = top + i * row
-        b += f'<line x1="0" y1="{y}" x2="{W}" y2="{y}" stroke="{LINE}"/>'
-        b += text(0, y + 35, f"{i + 1:02d}", 12, DIM, 500, MONO)
-        b += text(44, y + 36, title, 17, HOOD, 700)
-        b += text(280, y + 36, desc, 14, MUTED)
-        b += text(W, y + 35, tools, 12, GREEN_LT, 500, MONO, "end")
-    b += f'<line x1="0" y1="{h - 8}" x2="{W}" y2="{h - 8}" stroke="{LINE}"/>'
-    return svg(h, b, "하는 일: " + ", ".join(t for t, *_ in SKILLS))
+        d = .2 + i * .09
+        b += f'<line x1="0" y1="{y}" x2="{W}" y2="{y}" stroke="{LINE}" class="fl"{st(a("growX", .8, d, OUT_))}/>'
+        b += f'<g{st(a("fadeIn", .4, d + .1, "ease-out"))}>{text(0, y + 35, f"{i + 1:02d}", 12, DIM, 500, MONO)}</g>'
+        b += (f'<clipPath id="r{i}"><rect x="40" y="{y + 8}" width="236" height="40"/></clipPath>'
+              f'<g clip-path="url(#r{i})"><g{st(a("rise", .6, d + .12, SNAP))}>'
+              f'{text(44, y + 36, title, 17, HOOD, 700)}</g></g>')
+        b += f'<g{st(a("fadeUp", .6, d + .2, OUT_))}>{text(280, y + 36, desc, 14, MUTED)}</g>'
+        b += f'<g{st(a("slideR", .6, d + .25, SNAP))}>{text(W, y + 35, tools, 12, GREEN_LT, 500, MONO, "end")}</g>'
+    b += f'<line x1="0" y1="{h - 8}" x2="{W}" y2="{h - 8}" stroke="{LINE}" class="fl"{st(a("growX", .8, .2 + n * .09, OUT_))}/>'
+    b += (f'<g{st(a("fadeIn", .3, 1.0, "ease-out"))}><g{st(a("cur", P, 1.0, "cubic-bezier(.3,1.6,.5,1)", True))}>'
+          f'<path d="M 24 {top + 23} l 8 5 l -8 5 z" fill="{LIME}"/></g></g>')
+    return svg(h, b, "하는 일: " + ", ".join(t for t, *_ in SKILLS), css, panel=True)
 
 
 # ─────────────── 저장소 카드 ───────────────
@@ -152,62 +347,142 @@ CW, CH = 412, 150
 
 def build_card(i, name, desc, lang, stars, tag):
     col = LANG_COLORS.get(lang, MUTED)
+    d = .1 + (i - 1) * .12
     b = (f'<rect x=".5" y=".5" width="{CW - 1}" height="{CH - 1}" rx="12" fill="{CARD}" stroke="{LINE}"/>'
-         + text(24, 36, f"{i:02d}", 11, DIM, 500, MONO, ls=1))
+         + f'<g{st(a("fadeIn", .4, d + .2, "ease-out"))}>{text(24, 36, f"{i:02d}", 11, DIM, 500, MONO, ls=1)}</g>')
     if tag:
         tx = 52
-        b += (f'<rect x="{tx}" y="23" width="{tw(tag, 10) + len(tag) + 16:.0f}" height="18" rx="3" fill="{LIME}"/>'
-              + text(tx + 8, 36, tag, 10, BG, 700, MONO, ls=1))
-    b += text(24, 72, name, 21, HOOD, 700, ls=-0.4)
+        b += (f'<g class="fb"{st(a("stamp", .55, d + .55, "cubic-bezier(.3,1.3,.5,1)"))}>'
+              f'<rect x="{tx}" y="23" width="{tw(tag, 10) + len(tag) + 16:.0f}" height="18" rx="3" fill="{LIME}"/>'
+              + text(tx + 8, 36, tag, 10, BG, 700, MONO, ls=1) + "</g>")
+    b += (f'<clipPath id="n"><rect x="20" y="48" width="{CW - 40}" height="32"/></clipPath>'
+          f'<g clip-path="url(#n)"><g{st(a("rise", .65, d + .25, SNAP))}>{text(24, 72, name, 21, HOOD, 700, ls=-0.4)}</g></g>')
     for j, line in enumerate(wrap(desc, 14, CW - 48)[:2]):
-        b += text(24, 98 + j * 20, line, 14, MUTED)
-    b += (f'<circle cx="{CW - 24 - tw(lang, 12) - 14:.0f}" cy="32" r="4.5" fill="{col}"/>'
-          + text(CW - 24, 36, lang or "—", 12, MUTED, 500, MONO, "end"))
+        b += f'<g{st(a("fadeUp", .6, d + .35 + j * .06, OUT_))}>{text(24, 98 + j * 20, line, 14, MUTED)}</g>'
+    dx = CW - 24 - tw(lang, 12) - 14
+    if tag == "NOW":  # 지금 작업 중: 점에서 파동
+        b += (f'<circle cx="{dx:.0f}" cy="32" r="4.5" fill="none" stroke="{col}" stroke-width="1.5" class="fb"'
+              f'{st(a("ring", 1.8, d + 1, "ease-out", True))}/>')
+    b += (f'<g class="fb"{st(a("pop", .5, d + .3, SNAP2))}><circle cx="{dx:.0f}" cy="32" r="4.5" fill="{col}"/></g>'
+          + f'<g{st(a("fadeIn", .4, d + .35, "ease-out"))}>{text(CW - 24, 36, lang or "—", 12, MUTED, 500, MONO, "end")}</g>')
     if stars:
-        b += text(CW - 24, CH - 20, f"★ {stars}", 12, LIME, 500, MONO, "end")
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{CW}" height="{CH}" viewBox="0 0 {CW} {CH}" '
-            f'role="img" aria-label="{escape(name)}"><title>{escape(name)}</title>{b}</svg>\n')
+        b += (f'<g{st(a("fadeIn", .4, d + .5, "ease-out"))}>{text(CW - 38, CH - 20, str(stars), 12, LIME, 500, MONO, "end")}</g>'
+              f'<g class="fb"{st(a("drop", .6, d + .5, "ease-out"), a("twinkle", 5, d + 2 + i * .4, "ease-in-out", True))}>'
+              f'{text(CW - 24, CH - 20, "★", 13, LIME, 500, SANS, "end")}</g>')
+    b += (f'<clipPath id="c"><rect width="{CW}" height="{CH}" rx="12"/></clipPath>'
+          f'<g clip-path="url(#c)"><rect x="-140" y="-20" width="70" height="{CH + 40}" fill="{HOOD}" opacity=".06"'
+          f'{st(a("shine", 9, 3 + i * .7, "ease-in-out", True))}/></g>')
+    body = f'<g class="fb"{st(a("cardIn", .7, d, SNAP))}>{b}</g>'
+    return svg(CH, body, name, w=CW)
 
 
 def build_title(num, title):
-    return svg(36, label(0, 22, num, title), title)
+    return svg(36, label(0, 22, num, title, uid="lb3", ncol=GREEN), title)
 
 
 # ─────────────── 활동 ───────────────
+def contributions_public():
+    """프로필 방문자에게 보이는 것과 같은 숫자를 공개 달력 페이지에서 읽습니다."""
+    try:
+        req = urllib.request.Request(f"https://github.com/users/{USER}/contributions",
+                                     headers={"User-Agent": "profile-readme-builder"})
+        html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
+    except Exception:
+        return None
+    dates = {cid: d for d, cid in re.findall(r'data-date="([\d-]+)" id="(contribution-day-component-[\d-]+)"', html)}
+    counts = {}
+    for cid, tip in re.findall(r'for="(contribution-day-component-[\d-]+)"[^>]*>([^<]*)', html):
+        m = re.match(r"([\d,]+) contribution", tip)
+        if cid in dates:
+            counts[dates[cid]] = int(m.group(1).replace(",", "")) if m else 0
+    if len(counts) < 300:
+        return None
+    days = sorted(counts.items())
+    first = (dt.date.fromisoformat(days[0][0]).weekday() + 1) % 7
+    weeks, cur = [], []
+    for i, c in enumerate(days):
+        cur.append(c)
+        if (first + i) % 7 == 6:
+            weeks.append(cur)
+            cur = []
+    return sum(n for _, n in days), weeks + ([cur] if cur else [])
+
+
+def odometer(x, base, s, size, fill, delay, uid):
+    """슬롯머신처럼 숫자가 굴러가 멈춤."""
+    lh = size * 1.2
+    slots, cx = [], x
+    for ch in s:
+        wdt = size * (.62 if ch.isdigit() else .32 if ch in ",." else .7)
+        slots.append((ch, cx + wdt / 2))
+        cx += wdt
+    css, out = "", f'<clipPath id="{uid}"><rect x="{x - 4}" y="{base - size * .86:.0f}" width="{cx - x + 8:.0f}" height="{size * 1.12:.0f}"/></clipPath><g clip-path="url(#{uid})">'
+    col = 0
+    for k, (ch, c) in enumerate(slots):
+        if ch.isdigit():
+            t = 10 + int(ch)
+            css += f"@keyframes {uid}{k}{{from{{transform:translateY(0)}}to{{transform:translateY(-{t * lh:.1f}px)}}}}"
+            digits = "".join(text(f"{c:.1f}", f"{base + j * lh:.1f}", j % 10, size, fill, 800, SANS, "middle")
+                             for j in range(t + 1))
+            out += (f'<g transform="translate(0 -{t * lh:.1f})"'
+                    f'{st(a(f"{uid}{k}", 1.1 + col * .15, delay + col * .07, "cubic-bezier(.2,1.25,.4,1)"))}>{digits}</g>')
+            col += 1
+        else:
+            out += (f'<g{st(a("fadeUp", .5, delay + .6, SNAP))}>'
+                    f'{text(f"{c:.1f}", base, ch, size * (.6 if ord(ch) > 0x1100 else 1), fill, 800, SANS, "middle")}</g>')
+    return out + "</g>", css
+
+
 RAMP = [CELL, GREEN_DK, GREEN, GREEN_LT, LIME]
 
 
 def build_activity(total, weeks):
     longest, now, best = streaks(weeks)
-    h = 310
-    b = label(0, 20, "03", "활동")
+    h = 296
+    css = ""
+    b = label(0, 20, "04", "활동", uid="lb4")
     stats = [(f"{total:,}", "지난 1년 기여"), (f"{now}일", "현재 연속"), (f"{longest}일", "최장 연속"),
              (f"{best[1]}", "하루 최다" + (f" · {best[0][5:].replace('-', '.')}" if best[0] else ""))]
     for i, (v, k) in enumerate(stats):
         x = i * 210
-        b += text(x, 86, v, 38, HOOD if i else LIME, 800, SANS, ls=-1.5) + text(x, 112, k, 12, MUTED, 500)
+        o, c = odometer(x, 86, v, 38, LIME if i == 0 else HOOD, .25 + i * .12, f"od{i}")
+        b += o + f'<g{st(a("fadeUp", .5, .5 + i * .12, OUT_))}>{text(x, 112, k, 12, MUTED, 500)}</g>'
+        css += c
     step = W / 53
     cell = round(step - 3, 1)
-    gx, gy = 0, 150
+    gy = 150
     days = [c for w in weeks for c in w]
     mx = max([n for _, n in days] or [1]) or 1
-    lastm = None
+    lastm, best_xy = None, None
     for wi, w in enumerate(weeks[-53:]):
         for d, n in w:
-            wd = (dt.date.fromisoformat(d).weekday() + 1) % 7  # 일요일=0
+            wd = (dt.date.fromisoformat(d).weekday() + 1) % 7
             lvl = 0 if n == 0 else 1 + min(3, int(3.999 * math.log1p(n) / math.log1p(mx)))
-            b += (f'<rect x="{gx + wi * step:.1f}" y="{gy + wd * step:.1f}" width="{cell}" height="{cell}" '
-                  f'rx="2.5" fill="{RAMP[lvl]}"/>')
+            x, y = wi * step, gy + wd * step
+            if d == best[0]:
+                best_xy = (x, y)
+            dl = .5 + wi * .016 + wd * .025  # 대각선으로 퍼지는 물결
+            b += (f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="{RAMP[lvl]}" class="fb"'
+                  f'{st(a("pop", .45, dl, SNAP2))}/>')
         m = dt.date.fromisoformat(w[0][0]).month
         if m != lastm and wi < 51:
-            b += text(round(gx + wi * step, 1), gy - 10, f"{m}월", 11, DIM, 500, MONO)
+            b += f'<g{st(a("fadeIn", .4, .5 + wi * .016, "ease-out"))}>{text(round(wi * step, 1), gy - 10, f"{m}월", 11, DIM, 500, MONO)}</g>'
             lastm = m
+    if best_xy:  # 가장 많이 한 날: 계속 파동
+        b += (f'<rect x="{best_xy[0]:.1f}" y="{best_xy[1]:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="none" '
+              f'stroke="{LIME}" stroke-width="1.5" class="fb"{st(a("ring", 2.2, 2.4, "ease-out", True))}/>')
+    # 훑고 지나가는 스캔 라인
+    css += ("@keyframes scan{0%{opacity:0;transform:translateX(0)}3%{opacity:.55}30%{opacity:.55;"
+            f"transform:translateX({W}px)}}33%,100%{{opacity:0;transform:translateX({W}px)}}}}")
+    b += (f'<rect x="-3" y="{gy - 4}" width="3" height="{7 * step + 6:.0f}" rx="1.5" fill="{LIME}" opacity="0"'
+          f'{st(a("scan", 8, 3.2, "cubic-bezier(.45,0,.55,1)", True))}/>')
     ly = round(gy + 7 * step + 20)
-    b += text(0, ly + 9, "적음", 11, DIM, 500)
+    lg = text(0, ly + 9, "적음", 11, DIM, 500)
     for i, c in enumerate(RAMP):
-        b += f'<rect x="{34 + i * 16}" y="{ly}" width="{cell}" height="{cell}" rx="2.5" fill="{c}"/>'
-    b += text(34 + 5 * 16 + 4, ly + 9, "많음", 11, DIM, 500)
-    return svg(h, b, f"최근 1년 기여 {total}회, 최장 연속 {longest}일")
+        lg += f'<rect x="{34 + i * 16}" y="{ly}" width="{cell}" height="{cell}" rx="2.5" fill="{c}"/>'
+    lg += text(34 + 5 * 16 + 4, ly + 9, "많음", 11, DIM, 500)
+    b += f'<g{st(a("fadeIn", .5, 1.6, "ease-out"))}>{lg}</g>'
+    return svg(h, b, f"최근 1년 기여 {total}회, 최장 연속 {longest}일", css, panel=True)
 
 
 def build_langs(langs):
@@ -216,21 +491,23 @@ def build_langs(langs):
     rest = tot - sum(v for _, v in top)
     if rest > 0:
         top.append(("기타", rest))
-    h = 96
-    b = label(0, 20, "04", "언어")
+    h = 84
+    b = label(0, 20, "05", "언어", uid="lb5")
     x, ex = 0.0, iter(EXTRA)
     cols = [LANG_COLORS.get(n) or next(ex, DIM) for n, _ in top]
-    for (n, v), c in zip(top, cols):
+    for k, ((n, v), c) in enumerate(zip(top, cols)):
         wdt = (W - 2 * (len(top) - 1)) * v / tot
-        b += f'<rect x="{x:.1f}" y="40" width="{max(wdt, 2):.1f}" height="10" fill="{c}"/>'
+        b += (f'<rect x="{x:.1f}" y="40" width="{max(wdt, 2):.1f}" height="10" fill="{c}" class="fl"'
+              f'{st(a("growX", .7, .3 + k * .13, SNAP))}/>')
         x += wdt + 2
     lx = 0
-    for (n, v), c in zip(top, cols):
+    for k, ((n, v), c) in enumerate(zip(top, cols)):
         pct = f"{100 * v / tot:.1f}%"
-        b += (f'<rect x="{lx}" y="72" width="8" height="8" fill="{c}"/>' + text(lx + 14, 80, n, 13, HOOD, 600)
-              + text(lx + 22 + tw(n, 13) * 1.05, 80, pct, 12, MUTED, 400, MONO))
+        b += (f'<g{st(a("fadeUp", .5, .5 + k * .08, SNAP))}>'
+              f'<rect x="{lx:.0f}" y="72" width="8" height="8" fill="{c}"/>' + text(f"{lx + 14:.0f}", 80, n, 13, HOOD, 600)
+              + text(f"{lx + 22 + tw(n, 13) * 1.05:.0f}", 80, pct, 12, MUTED, 400, MONO) + "</g>")
         lx += 22 + tw(n, 13) * 1.05 + tw(pct, 12) + 26
-    return svg(h, b, "언어 비율: " + ", ".join(f"{n} {100 * v / tot:.0f}%" for n, v in top))
+    return svg(h, b, "언어 비율: " + ", ".join(f"{n} {100 * v / tot:.0f}%" for n, v in top), panel=True)
 
 
 # ─────────────── README ───────────────
@@ -240,9 +517,14 @@ def build_readme(cards):
         "<p>" + "&nbsp;".join(f'<a href="https://github.com/{USER}/{n}"><img src="field/repo-{n}.svg" '
                                f'width="49%" alt="{escape(n)}: {escape(d)}"/></a>' for n, d in pair) + "</p>"
         for pair in pairs)
-    return f"""<img src="field/header.svg" width="100%" alt="{NAME}, 게임 개발 · 3D 모델링 · 레벨 디자인"/>
+    roles_alt = "AI 이후의 세 자리: " + ", ".join(n for n, *_ in ROLES)
+    return f"""<img src="field/header.svg" width="100%" alt="{NAME}, 7년 차 게임 개발자 · 기획 · 개발 · 검토"/>
 
 {INTRO}
+
+<br/>
+
+<img src="field/roles.svg" width="100%" alt="{roles_alt}"/>
 
 <br/>
 
@@ -267,22 +549,23 @@ def build_readme(cards):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     repos = api(f"users/{USER}/repos?per_page=100&sort=pushed") or []
-    info = {r["name"]: r for r in repos if isinstance(r, dict) and not r.get("fork") and r["name"] != USER}
+    info = {r["name"]: r for r in repos if isinstance(r, dict) and not r.get("fork") and r["name"] != USER
+            and r["name"] not in HIDE}
     names = [n for n, _ in REPOS if n in info] + [n for n in info if n not in dict(REPOS)]
     if not names:
-        names = [n for n, _ in REPOS]
+        names = [n for n, _ in REPOS if n not in HIDE]
     descs = dict(REPOS)
     rows = [(n, descs.get(n) or (info.get(n, {}).get("description") or ""),
              info.get(n, {}).get("language") or "", info.get(n, {}).get("stargazers_count", 0)) for n in names]
     top_star = max(rows, key=lambda r: r[3])[0] if rows and max(r[3] for r in rows) > 0 else None
     OUT.mkdir(exist_ok=True)
-    total, weeks = contributions()
-    files = {"header.svg": build_header(), "skills.svg": build_skills(),
-             "title-repos.svg": build_title("02", "저장소"),
+    total, weeks = contributions_public() or contributions()
+    files = {"header.svg": build_header(), "roles.svg": build_roles(), "skills.svg": build_skills(),
+             "title-repos.svg": build_title("03", "저장소"),
              "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages(names))}
-    for i, (n, d, lang, st) in enumerate(rows, 1):
+    for i, (n, d, lang, st_) in enumerate(rows, 1):
         tag = "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
-        files[f"repo-{n}.svg"] = build_card(i, n, d, lang, st, tag)
+        files[f"repo-{n}.svg"] = build_card(i, n, d, lang, st_, tag)
     for old in OUT.glob("repo-*.svg"):
         if old.name not in files:
             old.unlink()
