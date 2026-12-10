@@ -35,6 +35,7 @@ SHOW = [
     ("AnimeFlow", "RIFE 프레임 보간으로 애니메이션을 부드럽게", "Python"),
     ("PeoplePlayground-Korean", "People Playground 비공식 한국어 패치", "C#"),
     ("Workspace-2.0", "Claude Code 서브세션을 알맞은 모델에 나눠 주는 스킬", "Python"),
+    ("FLowstate", "Claude와 대화하면서 FL Studio로 음악을 만드는 MCP 서버", "Python"),
 ]
 
 # ── 색 ──
@@ -811,6 +812,102 @@ def build_langs(langs):
     return svg(h, b, "언어 비율: " + ", ".join(f"{n} {100 * v / tot:.0f}%" for n, v in top), css, panel=True)
 
 
+# ─────────────── 디스코드 버튼 ───────────────
+DISCORD = "https://discord.gg/fQasmAYw9D"   # 초대 링크가 바뀌면 여기만 고치면 됨
+DISCORD_FACE = [  # o는 눈
+    "......###......###......",
+    "....################....",
+    "...##################...",
+    "...##################...",
+    "..####################..",
+    "..####################..",
+    ".######################.",
+    ".######oo######oo######.",
+    ".#####oooo####oooo#####.",
+    "######oooo####oooo######",
+    "######oooo####oooo######",
+    "#######oo######oo#######",
+    "########################",
+    "########################",
+    "####..############..####",
+    ".######..........######.",
+    "..#####..........#####..",
+    "....##............##....",
+]
+
+
+def build_discord():
+    """README에서 통째로 링크가 되는 버튼. 로고와 같은 도트 얼굴이 5초마다 뛰고, 착지하면 글자와 버튼이 같이 출렁."""
+    H, P, u = 136, 5, 4
+    z = ZIP_COLORS
+    fx, fy = 38, 36                            # 얼굴 왼쪽 위
+    mx, foot = fx + 12 * u, fy + 18 * u
+    beat = 2.0
+    land = beat + CROUCH + AIR
+    bw, bh = 148, 48
+    bx, by = HW - 36 - bw, (H - bh) / 2
+    bcx, bcy = bx + bw / 2, by + bh / 2
+
+    def cells(on, grow=0, rows=range(18)):
+        return "".join(f"M{fx + c * u - grow} {fy + r * u - grow}h{u + 2 * grow}v{u + 2 * grow}h{-u - 2 * grow}z"
+                       for r, row in enumerate(DISCORD_FACE) for c, ch in enumerate(row) if ch in on and r in rows)
+
+    def face_in(t):                            # 위에서 늘어나며 떨어져 출렁
+        if t < .28:
+            p = t / .28
+            return f"opacity:{min(1, p * 2.5):.2f};transform:translateY({-60 * (1 - p * p):.1f}px) {squash(1.05 + .2 * p)}"
+        return f"opacity:1;transform:translateY(0px) {squash(1 + jelly(t - .28, .25, -.4))}"
+
+    def spring_in(t):
+        return f"opacity:{min(1, t * 12):.2f};transform:scale({1 - math.exp(-7 * t) * math.cos(2 * math.pi * 2.3 * t):.3f})"
+
+    def thud(px):                              # 착지 충격: 톡 떠올랐다 돌아옴
+        return lambda t: f"transform:translateY({-px * jelly(t, 0, 1, 2.3, 5):.1f}px)"
+
+    def press(t):                              # 꾹 눌렸다 튕겨 나옴
+        sy = 1 - .16 * smooth(t / .14) if t < .14 else 1 + jelly(t - .14, -.16, .12, 2.6, 4.5)
+        return f"transform:{squash(sy)}"
+
+    def arrow(t):
+        return f"transform:translateX({12 * jelly(t, 0, 1, 2.0, 3.5):.1f}px)"
+
+    css = (bake("dIn", 1.4, face_in) + bake("dHop", 1.6, jump(24, 1), period=P) + bake("dBtn", 1, spring_in)
+           + bake("dT1", 1.1, thud(9), period=P) + bake("dT2", 1.1, thud(6), period=P)
+           + bake("dPress", 1.3, press, period=P) + bake("dArr", 1.4, arrow, period=P)
+           + "@keyframes dBlink{0%,42%,46%,50%,100%{transform:none}44%,48%{transform:scaleY(.12)}}"
+           f"@keyframes dShine{{0%{{transform:translateX(0) skewX(-20deg)}}22%,100%{{transform:translateX({bw + 70}px) skewX(-20deg)}}}}")
+    sparks, k = burst("dS", mx, fy + 30, 12, 84, 6, [z["bandhi"], HOOD, LIME], beat + CROUCH + .03, P, dur=1.0)
+    css += k
+    dust, k = burst("dD", mx, foot - 2, 6, 66, 5, [z["band"], z["bandhi"]], land, P, (math.pi * .96, math.pi * 2.04), .6)
+    css += k
+
+    face = (f'<g{play("dHop", P, beat, True, (mx, foot))}><g{play("dIn", 1.4, .15, at=(mx, foot))}>'
+            f'<path d="{cells("#o", 4)}" fill="{z["outline"]}"/><path d="{cells("#o")}" fill="{z["band"]}"/>'
+            # 로고 띠처럼 위는 밝게, 아래는 어둡게
+            f'<path d="{cells("#", rows=(0, 1))}" fill="{z["bandhi"]}"/><path d="{cells("#", rows=(16, 17))}" fill="{z["banddk"]}"/>'
+            f'<g{st(a("dBlink", P, beat + 1, "linear", True), extra=f"transform-origin:{mx}px {fy + 9.5 * u}px")}>'
+            f'<path d="{cells("o")}" fill="{z["letter"]}"/></g></g></g>')
+    tx = fx + 24 * u + 32
+    words = (f'<g{play("dT1", P, land + .04, True)}><clipPath id="dt"><rect x="{tx - 4}" y="30" width="430" height="42"/></clipPath>'
+             f'<g clip-path="url(#dt)"><g{st(a("rise", .65, .4, SNAP), extra="font-size:28px")}>'
+             f'{text(tx, 62, "ZIP 디스코드", 28, HOOD, 800, ls=-.6)}</g></g></g>'
+             f'<g{play("dT2", P, land + .1, True)}><g{st(a("fadeUp", .6, .55, OUT_))}>'
+             f'{text(tx, 92, "버그 제보, 개발 일지, 테스트 빌드, 그냥 수다", 15, MUTED)}</g></g>')
+    ax, ay = bx + bw - 34, bcy
+    button = (f'<g{play("dPress", P, land + .16, True, (bcx, by + bh))}><g{play("dBtn", 1, .7, at=(bcx, bcy))}>'
+              f'<rect x="{bx}" y="{by + 4}" width="{bw}" height="{bh}" rx="10" fill="{z["banddk"]}"/>'
+              f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="10" fill="{z["band"]}"/>'
+              f'<clipPath id="db"><rect x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="10"/></clipPath>'
+              f'<g clip-path="url(#db)"><rect x="{bx - 40}" y="{by - 4}" width="16" height="{bh + 8}" fill="#fff" opacity=".3"'
+              f'{st(a("dShine", P, beat + 2.6, "ease-in-out", True), extra=f"transform-origin:{bx - 32}px {bcy}px")}/></g>'
+              f'{text(bx + 24, bcy + 6, "들어오기", 17, "#ffffff", 700)}'
+              f'<g{play("dArr", P, land + .3, True)}><path d="M{ax - 6} {ay}h14m-6 -6l6 6l-6 6" fill="none" stroke="#fff" '
+              f'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g></g></g>')
+    body = (f'<rect x=".5" y=".5" width="{HW - 1}" height="{H - 1}" rx="16" fill="{BG}" stroke="{LINE}"/>'
+            f'{sparks}{dust}{face}{words}{button}')
+    return svg(H, body, "ZIP 디스코드 들어오기", css, w=HW)
+
+
 # ─────────────── README ───────────────
 def build_readme(cards):
     pairs = [cards[i:i + 2] for i in range(0, len(cards), 2)]
@@ -825,6 +922,8 @@ def build_readme(cards):
     return f"""<img src="field/header.svg" width="100%" alt="{NAME}, 7년 차 게임 개발자 · 기획 · 개발 · 검토"/>
 
 {INTRO}
+
+<a href="{DISCORD}"><img src="field/discord.svg" width="100%" alt="ZIP 디스코드 들어오기"/></a>
 
 <br/>
 
@@ -865,7 +964,7 @@ def main():
     OUT.mkdir(exist_ok=True)
     total, weeks = contributions_public() or contributions()
     files = {"header.svg": build_header(), "roles.svg": build_roles(), "skills.svg": build_skills(),
-             "title-repos.svg": build_title("03", "저장소"),
+             "discord.svg": build_discord(), "title-repos.svg": build_title("03", "저장소"),
              "zip-logo.svg": build_zip_logo(),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
              "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages([n for n in names if n in info]))}
     for i, (n, d, lang, st_, public) in enumerate(rows, 1):
