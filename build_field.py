@@ -180,12 +180,35 @@ ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
 }
 
 
-def build_logo(ox, oy, u, uid="z"):
+def bake(name, dur, fn, fps=30, period=None):
+    """fn(초) → CSS 선언. 물리식으로 계산한 움직임을 촘촘한 키프레임으로 구움 (linear로 재생).
+
+    period를 주면 그 주기의 앞 dur초만 움직이고 나머지는 쉼."""
+    n = max(2, round(dur * fps))
+    total = period or dur
+    out = "".join(f"{100 * dur * i / n / total:.4g}%{{{fn(dur * i / n)}}}" for i in range(n + 1))
+    if period:
+        out += f"100%{{{fn(0)}}}"
+    return f"@keyframes {name}{{{out}}}"
+
+
+def smooth(x):
+    x = min(1, max(0, x))
+    return x * x * (3 - 2 * x)
+
+
+def jelly(t, first, kick, hz=2.5, damp=5.0):
+    """젤리처럼 출렁이다 잦아드는 값. first에서 출발해 kick 쪽으로 먼저 눌림."""
+    w = 2 * math.pi * hz * t
+    return math.exp(-damp * t) * (first * math.cos(w) + kick * math.sin(w))
+
+
+def build_logo(ox, oy, u, uid="z", reach=24):
     """팀 로고. 32×32 도트 격자, 한 칸 u px, (ox, oy)는 왼쪽 위. 배경이 없어 어느 테마에도 얹힘.
 
-    흐름: 파일이 위에서 툭 떨어져 납작해졌다 튕김 → 띠가 가운데서 쭉 늘어나며 감김
-          → 크림색 탭이 띠를 훑으며 ZIP을 써 넣고 튕겨 나감 (팀 인트로 영상의 연출)
-          → 파일이 찌그러지며 반짝이가 터짐 → 이후 가끔 깡충 + 띠에 빛.
+    reach: 이펙트가 가운데서 퍼지는 최대 거리(칸).
+    흐름: 파일이 늘어나며 떨어져 출렁 → 띠가 고무줄처럼 감김 → 탭이 훑고 지나간 자리에서 Z, I, P가 통통 튀어나옴
+          → 웅크렸다 뛰어오르며 반짝이가 멀리 터짐 → 이후 숨 쉬듯 움직이다 6초마다 한 번씩 점프.
     모든 도형의 기본 상태는 '완성 화면'이라, 움직임을 끈 사람에게는 완성된 로고만 보입니다.
     """
     def X(c):
@@ -197,35 +220,82 @@ def build_logo(ox, oy, u, uid="z"):
     def px(c, r, w=1, h=1, fill="paper", extra=""):
         return f'<rect x="{X(c):g}" y="{Y(r):g}" width="{w * u:g}" height="{h * u:g}" class="{uid}-{fill}"{extra}/>'
 
-    cx, cy = X(16), Y(16)
-    crisp = ' shape-rendering="crispEdges"'
-    # 시간표 (초)
-    T_DROP, T_BAND, T_WRITE, T_HIT, T_IDLE = .1, .5, .85, 1.75, 3.6
+    def cells_path(cells, fill, dc=0, dr=0):   # 여러 칸을 path 하나로: 움직일 때 칸 사이가 벌어져 보이지 않음
+        d = "".join(f"M{X(c + dc):g} {Y(r + dr):g}h{u}v{u}h{-u}z" for c, r in cells)
+        return f'<path d="{d}" class="{uid}-{fill}"/>'
 
-    css = (
-        # 파일: 위에서 툭 떨어져 납작해졌다가 튕겨 서기 (배경이 없어도 되는 등장)
-        f"@keyframes {uid}drop{{0%{{opacity:0;transform:translateY({-12 * u}px) scale(.8,1.2)}}"
-        f"30%{{opacity:1}}55%{{transform:translateY(0) scale(1.22,.78)}}"
-        f"75%{{transform:translateY({-1.2 * u}px) scale(.94,1.07)}}90%{{transform:scale(1.03,.97)}}100%{{transform:none}}}}"
-        # 띠: 가운데서 옆으로 쭉 늘어나며 감김
-        f"@keyframes {uid}band{{0%{{transform:scaleX(0)}}60%{{transform:scaleX(1.12)}}80%{{transform:scaleX(.97)}}100%{{transform:none}}}}"
-        # 탭: 띠 왼쪽에서 오른쪽 끝까지 훑고 튕겨 나감
-        f"@keyframes {uid}tab{{0%{{opacity:0;transform:translateX(0) rotate(-6deg)}}1%{{opacity:1}}"
-        f"10%{{transform:translateX({1 * u}px) rotate(0)}}"
-        f"70%{{opacity:1;transform:translateX({23 * u}px) rotate(4deg)}}"
-        f"82%{{opacity:1;transform:translate({24 * u}px,{-1 * u}px) rotate(24deg)}}"
-        f"100%{{opacity:0;transform:translate({27 * u}px,{-5 * u}px) rotate(70deg)}}}}"
-        f"@keyframes {uid}write{{0%{{transform:scaleX(0)}}10%{{transform:scaleX(.04)}}70%,100%{{transform:none}}}}"
-        # 찌그러짐 (반짝이와 같은 순간)
-        f"@keyframes {uid}hit{{0%{{transform:none}}25%{{transform:scale(1.16,.84) rotate(-5deg)}}"
-        "50%{transform:scale(.93,1.08) rotate(3deg)}75%{transform:scale(1.03,.97) rotate(-1deg)}100%{transform:none}}"
-        f"@keyframes {uid}hop{{0%,78%,100%{{transform:none}}82%{{transform:scale(1.07,.9)}}"
-        f"88%{{transform:translateY({-2 * u}px) scale(.95,1.06)}}94%{{transform:translateY(0) scale(1.04,.94)}}"
-        "97%{transform:scale(.99,1.02)}}"
-        f"@keyframes {uid}shine{{0%{{transform:translateX(0) skewX(-20deg)}}18%,100%{{transform:translateX({30 * u}px) skewX(-20deg)}}}}"
-        f"@keyframes {uid}tw{{0%,70%,100%{{opacity:0;transform:scale(.2)}}78%{{opacity:1;transform:scale(1.2) rotate(45deg)}}"
-        "88%{opacity:0;transform:scale(.4) rotate(90deg)}}"
-    )
+    def anim(name, dur, delay, loop=False, at=None):
+        origin = f"transform-origin:{X(at[0]):g}px {Y(at[1]):g}px" if at else ""
+        return st(a(uid + name, dur, delay, "linear", loop), extra=origin)
+
+    cx, cy = X(16), Y(16)
+    foot, mid = (16, 28), (16, 16.5)
+    # 시간표 (초)
+    T_DROP, T_BAND, T_WRITE, T_JUMP, T_IDLE = .1, .62, 1.0, 1.85, 5.0
+    FALL, CROUCH, AIR, SWEEP, PERIOD = .28, .22, .44, .6, 6
+
+    # ── 파일 등장: 길게 늘어나며 떨어지고, 바닥에서 출렁출렁 ──
+    def drop(t):
+        if t < FALL:
+            p = t / FALL
+            y, sy, skew, op = -15 * (1 - p * p), 1.05 + .2 * p, 0, min(1, p * 2.5)
+        else:
+            q = t - FALL
+            hop = (q - .16) / .3
+            y = -3 * 4 * hop * (1 - hop) if 0 < hop < 1 else 0
+            sy, skew, op = 1 + jelly(q, .25, -.42), jelly(q, 0, 8, 2.1, 3.8), 1
+        return (f"opacity:{op:.2f};transform:translateY({y * u:.1f}px) skewX({skew:.2f}deg) "
+                f"scale({sy ** -.8:.3f},{sy:.3f})")
+
+    # ── 점프: 웅크림 → 늘어나며 도약 → 착지해서 출렁 ──
+    def jump_y(t, height):
+        p = (t - CROUCH) / AIR
+        return -height * 4 * p * (1 - p) if 0 < p < 1 else 0
+
+    def jump(height, power):
+        def fn(t):
+            if t < CROUCH:
+                sy, rot = 1 - .24 * power * smooth(t / (CROUCH * .8)), 3 * power * smooth(t / CROUCH)
+            elif t < CROUCH + AIR:
+                p = (t - CROUCH) / AIR
+                up = smooth(p / .22)
+                sy = (1 - .24 * power) * (1 - up) + (1 + .2 * power * (2 * p - 1) ** 2) * up
+                rot = 3 * power * (1 - up) - 8 * power * math.sin(math.pi * p) * up
+            else:
+                q = t - CROUCH - AIR
+                sy, rot = 1 + power * jelly(q, .2, -.34), power * jelly(q, 0, 5, 2.0, 4.2)
+            return (f"transform:translateY({jump_y(t, height) * u:.1f}px) rotate({rot:.2f}deg) "
+                    f"scale({sy ** -.8:.3f},{sy:.3f})")
+        return fn
+
+    def lag(height):                           # 띠는 종이보다 한 박자 늦게 따라옴
+        return lambda t: f"transform:translateY({.8 * u * (jump_y(t - .07, height) - jump_y(t, height)):.1f}px)"
+
+    def band_in(t):                            # 고무줄처럼 늘어났다 감김
+        sx = 1 - math.exp(-7.5 * t) * math.cos(2 * math.pi * 2.3 * t)
+        return f"transform:scale({sx:.3f},{1 + .35 * (1 - sx):.3f})"
+
+    def letter_in(t):
+        s = 1 - math.exp(-7 * t) * math.cos(2 * math.pi * 2.6 * t)
+        return (f"opacity:{min(1, t * 20):.2f};transform:translateY({-2.2 * u * jelly(t, 0, 1, 1.9, 6):.1f}px) "
+                f"rotate({jelly(t, -22, 0, 2.2, 6):.1f}deg) scale({s:.3f})")
+
+    def tab_x(t):
+        return 23 * smooth(t / SWEEP)
+
+    def tab_move(t):                           # 빠를수록 기울고, 끝에서 포물선을 그리며 날아감
+        if t < SWEEP:
+            tilt = 9 * math.sin(math.pi * t / SWEEP)
+            return f"opacity:{min(1, t * 15):.2f};transform:translateX({tab_x(t) * u:.1f}px) rotate({tilt:.1f}deg)"
+        q = t - SWEEP
+        return (f"opacity:{1 - smooth((q - .3) / .3):.2f};transform:translate({(23 + 17 * q) * u:.1f}px,"
+                f"{(-42 * q + 75 * q * q) * u:.1f}px) rotate({620 * q:.0f}deg)")
+
+    css = (bake(uid + "drop", 1.5, drop) + bake(uid + "jump", 1.7, jump(6, 1)) + bake(uid + "lag", .8, lag(6))
+           + bake(uid + "hop", 1.6, jump(3.5, .7), period=PERIOD) + bake(uid + "hoplag", .8, lag(3.5), period=PERIOD)
+           + bake(uid + "band", .9, band_in) + bake(uid + "letter", .9, letter_in) + bake(uid + "tab", 1.2, tab_move)
+           + f"@keyframes {uid}breathe{{0%,100%{{transform:none}}50%{{transform:scale(1.018,.975)}}}}"
+           f"@keyframes {uid}shine{{0%{{transform:translateX(0) skewX(-20deg)}}18%,100%{{transform:translateX({30 * u}px) skewX(-20deg)}}}}")
 
     # ── ZIP 파일 (원본 아이콘) ──
     # 테두리: 실루엣을 한 칸씩 키워 뒤에 깔기 (흰 배경에서도 윤곽이 보이게)
@@ -233,64 +303,80 @@ def build_logo(ox, oy, u, uid="z"):
         return "".join(px(c - 1, r - 1, w + 2, h + 2, "outline") for c, r, w, h in rects)
     paper_ol = outline((8, 4, 12, 24), (8, 8, 15, 20), (20, 5, 1, 3), (21, 6, 1, 2), (22, 7, 1, 1))
     band_ol = outline((5, 12, 22, 1), (4, 13, 24, 7), (5, 20, 22, 1))
-    paper = (px(8, 4, 12, 24) + px(8, 8, 15, 20) + px(20, 5, 1, 3) + px(21, 6, 1, 2) + px(22, 7, 1, 1)
-             + px(8, 4, 1, 24, "hi")
-             + px(20, 4, 1, 1, "fold") + px(20, 5, 2, 1, "fold") + px(20, 6, 3, 1, "fold") + px(20, 7, 3, 1, "fold")
-             + px(23, 8, 1, 19, "shade") + px(9, 27, 15, 1, "shade")
+    fold = [(20, 4), (20, 5), (21, 5)] + [(c, r) for r in (6, 7) for c in (20, 21, 22)]
+    paper = (px(9, 8, 15, 20, "shade") + px(8, 4, 12.5, 24) + px(8, 7.5, 15, 19.5)
+             + px(8, 4, 1, 24, "hi") + px(9, 27, 15, 1, "shade") + cells_path(fold, "fold")
              + px(10, 8, 7, 1, "line") + px(10, 10, 4, 1, "line") + px(10, 23, 6, 1, "line") + px(10, 25, 10, 1, "line"))
-    band = px(5, 12, 22, 1, "bandhi") + px(4, 13, 24, 7, "band") + px(5, 20, 22, 1, "banddk")
+    band = px(5, 12, 22, 2, "bandhi") + px(5, 19, 22, 2, "banddk") + px(4, 13, 24, 7, "band")
     letters = ""
-    for ch, c0 in [("Z", 9), ("I", 14), ("P", 18)]:
-        cells = ZIP_GLYPHS[ch]
-        letters += "".join(px(c0 + c, 15 + r + 1, 1, 1, "ink") for c, r in cells)
-        letters += "".join(px(c0 + c, 15 + r, 1, 1, "letter") for c, r in cells)
-    write_clip = (f'<clipPath id="{uid}wr"><rect x="{X(4):g}" y="{Y(12):g}" width="{24 * u:g}" height="{10 * u:g}" class="fl"'
-                  f'{st(a(f"{uid}write", .85, T_WRITE, "linear"))}/></clipPath>')
+    for ch, c0, w in [("Z", 9, 4), ("I", 14, 3), ("P", 18, 4)]:
+        center = c0 + w / 2
+        # 탭이 글자를 지나는 순간을 찾아서 그때 튀어나오게
+        hit = next(i / 100 for i in range(101) if 3.4 + tab_x(i / 100) >= center)
+        letters += (f'<g{anim("letter", .9, T_WRITE + hit, at=(center, 18))}>'
+                    f'{cells_path(ZIP_GLYPHS[ch], "ink", c0, 16)}{cells_path(ZIP_GLYPHS[ch], "letter", c0, 15)}</g>')
     shine = (f'<clipPath id="{uid}bc">{px(4, 13, 24, 7)}</clipPath>'
              f'<g clip-path="url(#{uid}bc)"><rect x="{X(1):g}" y="{Y(12):g}" width="{2 * u:g}" height="{9 * u:g}" '
-             f'fill="#ffffff" opacity=".35"{st(a(f"{uid}shine", 6, T_IDLE - .6, "ease-in-out", True))}/></g>')
-    tab = (f'<g class="fb" opacity="0"{st(a(f"{uid}tab", .85, T_WRITE, "cubic-bezier(.4,0,.6,1)"))}>'
-           f'{px(2.4, 11, 1, 10, "hi")}{px(3.4, 11, 1, 10, "shade")}{px(2.4, 21, 2, 3, "fold")}</g>')
-    file_g = (f'<g class="fbm"{st(a(f"{uid}hop", 6, T_IDLE, "ease-in-out", True))}>'
-              f'<g class="fb"{st(a(f"{uid}hit", .5, T_HIT, "ease-out"))}>'
-              f'<g class="fbm"{st(a(f"{uid}drop", .6, T_DROP, "ease-out"))}>'
-              f'{write_clip}{paper_ol}{paper}<g class="fb"{st(a(f"{uid}band", .35, T_BAND, "cubic-bezier(.2,.9,.3,1)"))}>{band_ol}{band}</g><g clip-path="url(#{uid}wr)">{letters}</g>{shine}{tab}</g></g></g>')
+             f'fill="#ffffff" opacity=".35"{st(a(f"{uid}shine", PERIOD, T_IDLE + 2, "ease-in-out", True))}/></g>')
+    tab = (f'<g opacity="0"{anim("tab", 1.2, T_WRITE, at=(3.4, 17))}>'
+           f'{px(1.9, 10.5, 3, 14, "outline")}{px(2.4, 11, 2, 10, "shade")}{px(2.4, 11, 1, 10, "hi")}{px(2.4, 21, 2, 3, "fold")}</g>')
+    file_g = (f'<g{anim("breathe", 3, T_IDLE, True, foot).replace("linear", "ease-in-out")}>'
+              f'<g{anim("hop", PERIOD, T_IDLE, True, foot)}><g{anim("jump", 1.7, T_JUMP, at=foot)}>'
+              f'<g{anim("drop", 1.5, T_DROP, at=foot)}>{paper_ol}{paper}'
+              f'<g{anim("hoplag", PERIOD, T_IDLE, True)}><g{anim("lag", .8, T_JUMP)}>'
+              f'<g{anim("band", .9, T_BAND, at=mid)}>{band_ol}{band}</g>{letters}{shine}{tab}'
+              f'</g></g></g></g></g></g>')
 
-    # ── 반짝이: + 와 × 도트, 가운데서 사방으로 ──
-    def spark(kind, col, s):
-        if kind == "+":
-            cells = [(0, -1), (0, 0), (0, 1), (-1, 0), (1, 0)]
-        else:
-            cells = [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)]
-        return "".join(f'<rect x="{cx + (c - .5) * s:g}" y="{cy + (r - .5) * s:g}" width="{s:g}" height="{s:g}" class="{uid}-{col}"/>'
-                       for c, r in cells)
-    sparks = ""
-    n = 12
+    # ── 이펙트: 확 튀어나가 공기에 밀려 느려지고, 살짝 가라앉으며 작아짐 ──
+    shapes = {"+": [(0, -1), (0, 0), (0, 1), (-1, 0), (1, 0)], "x": [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)],
+              ".": [(0, 0)]}
+    fx, count = "", 0
+
+    def particle(kind, col, size, ang, dist, start, dur, sink=2.0, spin=0, origin=(16, 16), period=None):
+        nonlocal fx, css, count
+        s = size * u
+        x0, y0 = X(origin[0]), Y(origin[1])
+        d = "".join(f"M{x0 + (c - .5) * s:.1f} {y0 + (r - .5) * s:.1f}h{s:.1f}v{s:.1f}h{-s:.1f}z" for c, r in shapes[kind])
+
+        def fn(t):
+            p = t / dur
+            go = dist * (1 - math.exp(-6 * p)) / (1 - math.exp(-6))
+            scale = min(1, .3 + p * 6) * (1 - smooth((p - .55) / .45))
+            return (f"opacity:{0 if p in (0, 1) else 1};transform:translate({math.cos(ang) * go * u:.1f}px,"
+                    f"{(math.sin(ang) * go + sink * p * p) * u:.1f}px) rotate({spin * p:.0f}deg) scale({scale:.2f})")
+        css += bake(f"{uid}p{count}", dur, fn, fps=14 / dur, period=period)
+        fx += (f'<g opacity="0"{anim(f"p{count}", period or dur, start, bool(period), origin)}>'
+               f'<path d="{d}" class="{uid}-outline" stroke="{ZIP_COLORS["outline"]}" stroke-width="{.5 * u:g}"/>'
+               f'<path d="{d}" class="{uid}-{col}"/></g>')
+        count += 1
+
+    # 착지 먼지: 바닥 양옆으로
+    for i in range(6):
+        side = 1 if i % 2 else -1
+        particle(".", "paper", 1.3 - .2 * (i // 2), math.pi / 2 - side * (math.pi / 2 + .12 + .16 * (i // 2)),
+                 reach * (.42 + .16 * (i // 2)), T_DROP + FALL, .65, sink=1, origin=(16, 27))
+    # 점프 폭발: 크기와 거리를 섞어서 멀리
+    n = 22
     for i in range(n):
-        ang = 2 * math.pi * i / n + .2
-        dist = (13 + 3 * (i % 3)) * u
-        dx, dy = math.cos(ang) * dist, math.sin(ang) * dist
-        css += (f"@keyframes {uid}sp{i}{{0%{{opacity:0;transform:translate({dx * .55:.1f}px,{dy * .55:.1f}px) scale(.4)}}"
-                f"1%{{opacity:1}}"
-                f"35%{{opacity:1;transform:translate({dx * .8:.1f}px,{dy * .8:.1f}px) scale(1.1)}}"
-                f"100%{{opacity:0;transform:translate({dx:.1f}px,{dy:.1f}px) scale(.3)}}}}")
-        col = "spark1" if i % 2 else "spark2"
-        sparks += (f'<g opacity="0" class="fb"{st(a(f"{uid}sp{i}", .9, T_HIT + .02 * (i % 3), "cubic-bezier(.1,.8,.3,1)"))}>'
-                   f'{spark("+" if i % 3 else "x", col, u * .55)}</g>')
-    # 쉬는 동안 가끔 반짝 (원 둘레 세 군데)
-    twinkles = ""
-    for i, (c, r) in enumerate([(27, 6), (4.5, 22), (25, 27)]):
-        twinkles += (f'<g transform="translate({(c - 16) * u:g} {(r - 16) * u:g})"><g class="fb" opacity="0"'
-                     f'{st(a(f"{uid}tw", 6, T_IDLE + .9 + i * .35, "ease-in-out", True))}>'
-                     f'{spark("+", "spark1" if i % 2 else "spark2", u * .45)}</g></g>')
-    body = f'<g{crisp}>{file_g}{sparks}{twinkles}</g>'
-    return body, css + "".join(f".{uid}-{k}{{fill:{v}}}" for k, v in ZIP_COLORS.items())
+        far = (1, .78, .92, .68)[i % 4]
+        particle("+x.+"[i % 4], "spark1" if i % 3 else "spark2", (1, .8, 1.1, .65)[i % 4],
+                 2 * math.pi * (i + .35 * (i % 2)) / n - .3, (reach - 3) * far, T_JUMP + CROUCH + .03 + .03 * (i % 3),
+                 1.15 + .12 * (i % 4), spin=(-1) ** i * 180)
+    # 쉬는 동안 점프할 때마다 작은 폭발
+    for i in range(8):
+        particle("+x"[i % 2], "spark2" if i % 2 else "spark1", .75, 2 * math.pi * i / 8 + .25,
+                 (reach - 3) * (1 if i % 2 else .85), T_IDLE + CROUCH + .03, 1.1, spin=120, period=PERIOD)
+    # 이펙트는 파일 뒤에서 나옴
+    return (f"<g>{fx}{file_g}</g>",
+            css + "".join(f".{uid}-{k}{{fill:{v}}}" for k, v in ZIP_COLORS.items()))
 
 
 def build_zip_logo():
-    """팀 로고만 따로: 192×192, 배경 투명. 헤더와 같은 코드라 늘 같은 모양·움직임."""
-    body, css = build_logo(0, 0, 6)
-    return svg(192, body, "ZIP 팀 로고", css, w=192)
+    """팀 로고만 따로: 312×312, 배경 투명. 이펙트가 잘리지 않게 로고 둘레에 여백을 둠."""
+    u, margin = 6, 10
+    size = (32 + 2 * margin) * u
+    body, css = build_logo(margin * u, margin * u, u, reach=25)
+    return svg(size, body, "ZIP 팀 로고", css, w=size)
 
 
 # ─────────────── 헤더 ───────────────
@@ -325,8 +411,8 @@ def build_header():
         zips += (f'<line x1="{x}" y1="{y}" x2="{x + ux * ln:.0f}" y2="{y + uy * ln:.0f}" stroke="{HOOD if i % 2 else LIME}" '
                  f'stroke-width="{2 if i % 2 else 3}" stroke-linecap="round" opacity="0"'
                  f'{st(a(f"zp{i}", 9, .1 + i * .06, "linear", True))}/>')
-    # 팀 로고 (ZIP 파일): 떨어지고 → 지퍼가 열리고 → ZIP 띠가 튀어나옴
-    logo, lcss = build_logo(620, 20, 5, uid="h")
+    # 팀 로고 (ZIP 파일): 헤더는 넓으니 이펙트를 더 멀리
+    logo, lcss = build_logo(620, 20, 5, uid="h", reach=40)
     css += lcss
     # 테이프: 오른쪽에서 튕기듯 들어와 흐름
     tape = "BIDULGI-ENGINE  ◆  C++  ◆  PRE-ALPHA  ◆  NOW BUILDING  ◆  "
