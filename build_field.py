@@ -158,6 +158,89 @@ def wrap(s, size, width):
     return lines + [cur] if cur else lines
 
 
+# ── 젤리 움직임: 로고에서 시작해 모든 구역이 같이 씀 ──
+CROUCH, AIR = .22, .44   # 웅크리는 시간, 떠 있는 시간
+
+
+def bake(name, dur, fn, fps=30, period=None):
+    """fn(초) → CSS 선언. 물리식으로 계산한 움직임을 촘촘한 키프레임으로 구움 (linear로 재생).
+
+    period를 주면 그 주기의 앞 dur초만 움직이고 나머지는 쉼."""
+    n = max(2, round(dur * fps))
+    total = period or dur
+    fr = [(100 * dur * i / n / total, fn(dur * i / n)) for i in range(n + 1)]
+    if period and period > dur:
+        fr.append((100, fn(0)))
+    # 앞뒤와 똑같은 프레임은 빼서 파일을 줄임
+    keep = [f for i, f in enumerate(fr) if i in (0, len(fr) - 1) or not fr[i - 1][1] == f[1] == fr[i + 1][1]]
+    return f"@keyframes {name}{{" + "".join(f"{q:.4g}%{{{d}}}" for q, d in keep) + "}"
+
+
+def play(name, dur, delay, loop=False, at=None):
+    """구운 움직임 재생. at=(x, y)는 눌리고 도는 기준점(px)."""
+    return st(a(name, dur, delay, "linear", loop), extra=f"transform-origin:{at[0]:g}px {at[1]:g}px" if at else "")
+
+
+def smooth(x):
+    x = min(1, max(0, x))
+    return x * x * (3 - 2 * x)
+
+
+def jelly(t, first, kick, hz=2.5, damp=5.0):
+    """젤리처럼 출렁이다 잦아드는 값. first에서 출발해 kick 쪽으로 먼저 눌림."""
+    w = 2 * math.pi * hz * t
+    return math.exp(-damp * t) * (first * math.cos(w) + kick * math.sin(w))
+
+
+def squash(sy):
+    """부피가 유지되게: 눌린 만큼 옆으로 퍼짐."""
+    return f"scale({sy ** -.8:.3f},{sy:.3f})"
+
+
+def jump_y(t, height):
+    p = (t - CROUCH) / AIR
+    return -height * 4 * p * (1 - p) if 0 < p < 1 else 0
+
+
+def jump(height, power):
+    """점프: 웅크림 → 늘어나며 도약 → 착지해서 출렁. height는 px."""
+    def fn(t):
+        if t < CROUCH:
+            sy, rot = 1 - .24 * power * smooth(t / (CROUCH * .8)), 3 * power * smooth(t / CROUCH)
+        elif t < CROUCH + AIR:
+            p = (t - CROUCH) / AIR
+            up = smooth(p / .22)
+            sy = (1 - .24 * power) * (1 - up) + (1 + .2 * power * (2 * p - 1) ** 2) * up
+            rot = 3 * power * (1 - up) - 8 * power * math.sin(math.pi * p) * up
+        else:
+            q = t - CROUCH - AIR
+            sy, rot = 1 + power * jelly(q, .2, -.34), power * jelly(q, 0, 5, 2.0, 4.2)
+        return f"transform:translateY({jump_y(t, height):.1f}px) rotate({rot:.2f}deg) {squash(sy)}"
+    return fn
+
+
+def fly(dist, ang, dur, sink=0.0, spin=0):
+    """파편: 확 튀어나가 공기에 밀려 느려지고, 살짝 가라앉으며 작아짐. 거리는 px."""
+    def fn(t):
+        p = t / dur
+        go = dist * (1 - math.exp(-6 * p)) / (1 - math.exp(-6))
+        scale = min(1, .3 + p * 6) * (1 - smooth((p - .55) / .45))
+        return (f"opacity:{0 if p in (0, 1) else 1};transform:translate({math.cos(ang) * go:.1f}px,"
+                f"{math.sin(ang) * go + sink * p * p:.1f}px) rotate({spin * p:.0f}deg) scale({scale:.2f})")
+    return fn
+
+
+def burst(uid, x, y, n, dist, size, cols, delay, period, spread=(0.0, 2 * math.pi), dur=.8):
+    """주기마다 작은 네모 파편이 튐. (본문, css)"""
+    body = css = ""
+    for i in range(n):
+        ang = spread[0] + (spread[1] - spread[0]) * (i + .5) / n
+        css += bake(f"{uid}{i}", dur, fly(dist * (1 if i % 2 else .7), ang, dur, dist * .3, 180), fps=14 / dur, period=period)
+        body += (f'<rect x="{x - size / 2:g}" y="{y - size / 2:g}" width="{size}" height="{size}" fill="{cols[i % len(cols)]}" '
+                 f'opacity="0"{play(f"{uid}{i}", period, delay, True, (x, y))}/>')
+    return body, css
+
+
 def label(x, y, num, title, delay=0.0, uid="lb", ncol=LIME):
     """섹션 이름표: 번호는 뒤집히며, 제목은 가림막 뒤에서 미끄러져 나옵니다."""
     return (f'<g class="fb"{st(a("flipY", .5, delay, SNAP2))}>{text(x, y, num, 12, ncol, 500, MONO, ls=1)}</g>'
@@ -178,29 +261,6 @@ ZIP_GLYPHS = {  # 4×5 / 3×5 도트 글자 (열, 행)
     "I": [(0, 0), (1, 0), (2, 0), (1, 1), (1, 2), (1, 3), (0, 4), (1, 4), (2, 4)],
     "P": [(0, 0), (1, 0), (2, 0), (0, 1), (3, 1), (0, 2), (1, 2), (2, 2), (0, 3), (0, 4)],
 }
-
-
-def bake(name, dur, fn, fps=30, period=None):
-    """fn(초) → CSS 선언. 물리식으로 계산한 움직임을 촘촘한 키프레임으로 구움 (linear로 재생).
-
-    period를 주면 그 주기의 앞 dur초만 움직이고 나머지는 쉼."""
-    n = max(2, round(dur * fps))
-    total = period or dur
-    out = "".join(f"{100 * dur * i / n / total:.4g}%{{{fn(dur * i / n)}}}" for i in range(n + 1))
-    if period:
-        out += f"100%{{{fn(0)}}}"
-    return f"@keyframes {name}{{{out}}}"
-
-
-def smooth(x):
-    x = min(1, max(0, x))
-    return x * x * (3 - 2 * x)
-
-
-def jelly(t, first, kick, hz=2.5, damp=5.0):
-    """젤리처럼 출렁이다 잦아드는 값. first에서 출발해 kick 쪽으로 먼저 눌림."""
-    w = 2 * math.pi * hz * t
-    return math.exp(-damp * t) * (first * math.cos(w) + kick * math.sin(w))
 
 
 def build_logo(ox, oy, u, uid="z", reach=24):
@@ -232,7 +292,7 @@ def build_logo(ox, oy, u, uid="z", reach=24):
     foot, mid = (16, 28), (16, 16.5)
     # 시간표 (초)
     T_DROP, T_BAND, T_WRITE, T_JUMP, T_IDLE = .1, .62, 1.0, 1.85, 5.0
-    FALL, CROUCH, AIR, SWEEP, PERIOD = .28, .22, .44, .6, 6
+    FALL, SWEEP, PERIOD = .28, .6, 6
 
     # ── 파일 등장: 길게 늘어나며 떨어지고, 바닥에서 출렁출렁 ──
     def drop(t):
@@ -246,27 +306,6 @@ def build_logo(ox, oy, u, uid="z", reach=24):
             sy, skew, op = 1 + jelly(q, .25, -.42), jelly(q, 0, 8, 2.1, 3.8), 1
         return (f"opacity:{op:.2f};transform:translateY({y * u:.1f}px) skewX({skew:.2f}deg) "
                 f"scale({sy ** -.8:.3f},{sy:.3f})")
-
-    # ── 점프: 웅크림 → 늘어나며 도약 → 착지해서 출렁 ──
-    def jump_y(t, height):
-        p = (t - CROUCH) / AIR
-        return -height * 4 * p * (1 - p) if 0 < p < 1 else 0
-
-    def jump(height, power):
-        def fn(t):
-            if t < CROUCH:
-                sy, rot = 1 - .24 * power * smooth(t / (CROUCH * .8)), 3 * power * smooth(t / CROUCH)
-            elif t < CROUCH + AIR:
-                p = (t - CROUCH) / AIR
-                up = smooth(p / .22)
-                sy = (1 - .24 * power) * (1 - up) + (1 + .2 * power * (2 * p - 1) ** 2) * up
-                rot = 3 * power * (1 - up) - 8 * power * math.sin(math.pi * p) * up
-            else:
-                q = t - CROUCH - AIR
-                sy, rot = 1 + power * jelly(q, .2, -.34), power * jelly(q, 0, 5, 2.0, 4.2)
-            return (f"transform:translateY({jump_y(t, height) * u:.1f}px) rotate({rot:.2f}deg) "
-                    f"scale({sy ** -.8:.3f},{sy:.3f})")
-        return fn
 
     def lag(height):                           # 띠는 종이보다 한 박자 늦게 따라옴
         return lambda t: f"transform:translateY({.8 * u * (jump_y(t - .07, height) - jump_y(t, height)):.1f}px)"
@@ -291,11 +330,11 @@ def build_logo(ox, oy, u, uid="z", reach=24):
         return (f"opacity:{1 - smooth((q - .3) / .3):.2f};transform:translate({(23 + 17 * q) * u:.1f}px,"
                 f"{(-42 * q + 75 * q * q) * u:.1f}px) rotate({620 * q:.0f}deg)")
 
-    css = (bake(uid + "drop", 1.5, drop) + bake(uid + "jump", 1.7, jump(6, 1)) + bake(uid + "lag", .8, lag(6))
-           + bake(uid + "hop", 1.6, jump(3.5, .7), period=PERIOD) + bake(uid + "hoplag", .8, lag(3.5), period=PERIOD)
+    css = (bake(uid + "drop", 1.5, drop) + bake(uid + "jump", 1.7, jump(6 * u, 1)) + bake(uid + "lag", .8, lag(6))
+           + bake(uid + "hop", 1.6, jump(3.5 * u, .7), period=PERIOD) + bake(uid + "hoplag", .8, lag(3.5), period=PERIOD)
            + bake(uid + "band", .9, band_in) + bake(uid + "letter", .9, letter_in) + bake(uid + "tab", 1.2, tab_move)
            + f"@keyframes {uid}breathe{{0%,100%{{transform:none}}50%{{transform:scale(1.018,.975)}}}}"
-           f"@keyframes {uid}shine{{0%{{transform:translateX(0) skewX(-20deg)}}18%,100%{{transform:translateX({30 * u}px) skewX(-20deg)}}}}")
+           f"@keyframes {uid}shine{{0%{{transform:translateX(0) skewX(-20deg)}}18%,100%{{transform:translateX({34 * u}px) skewX(-20deg)}}}}")
 
     # ── ZIP 파일 (원본 아이콘) ──
     # 테두리: 실루엣을 한 칸씩 키워 뒤에 깔기 (흰 배경에서도 윤곽이 보이게)
@@ -316,8 +355,8 @@ def build_logo(ox, oy, u, uid="z", reach=24):
         letters += (f'<g{anim("letter", .9, T_WRITE + hit, at=(center, 18))}>'
                     f'{cells_path(ZIP_GLYPHS[ch], "ink", c0, 16)}{cells_path(ZIP_GLYPHS[ch], "letter", c0, 15)}</g>')
     shine = (f'<clipPath id="{uid}bc">{px(4, 13, 24, 7)}</clipPath>'
-             f'<g clip-path="url(#{uid}bc)"><rect x="{X(1):g}" y="{Y(12):g}" width="{2 * u:g}" height="{9 * u:g}" '
-             f'fill="#ffffff" opacity=".35"{st(a(f"{uid}shine", PERIOD, T_IDLE + 2, "ease-in-out", True))}/></g>')
+             f'<g clip-path="url(#{uid}bc)"><rect x="{X(-1):g}" y="{Y(12):g}" width="{2 * u:g}" height="{9 * u:g}" '
+             f'fill="#ffffff" opacity=".35"{st(a(f"{uid}shine", PERIOD, T_IDLE + 2, "ease-in-out", True), extra=f"transform-origin:{X(0):g}px {Y(16.5):g}px")}/></g>')
     tab = (f'<g opacity="0"{anim("tab", 1.2, T_WRITE, at=(3.4, 17))}>'
            f'{px(1.9, 10.5, 3, 14, "outline")}{px(2.4, 11, 2, 10, "shade")}{px(2.4, 11, 1, 10, "hi")}{px(2.4, 21, 2, 3, "fold")}</g>')
     file_g = (f'<g{anim("breathe", 3, T_IDLE, True, foot).replace("linear", "ease-in-out")}>'
@@ -337,14 +376,7 @@ def build_logo(ox, oy, u, uid="z", reach=24):
         s = size * u
         x0, y0 = X(origin[0]), Y(origin[1])
         d = "".join(f"M{x0 + (c - .5) * s:.1f} {y0 + (r - .5) * s:.1f}h{s:.1f}v{s:.1f}h{-s:.1f}z" for c, r in shapes[kind])
-
-        def fn(t):
-            p = t / dur
-            go = dist * (1 - math.exp(-6 * p)) / (1 - math.exp(-6))
-            scale = min(1, .3 + p * 6) * (1 - smooth((p - .55) / .45))
-            return (f"opacity:{0 if p in (0, 1) else 1};transform:translate({math.cos(ang) * go * u:.1f}px,"
-                    f"{(math.sin(ang) * go + sink * p * p) * u:.1f}px) rotate({spin * p:.0f}deg) scale({scale:.2f})")
-        css += bake(f"{uid}p{count}", dur, fn, fps=14 / dur, period=period)
+        css += bake(f"{uid}p{count}", dur, fly(dist * u, ang, dur, sink * u, spin), fps=14 / dur, period=period)
         fx += (f'<g opacity="0"{anim(f"p{count}", period or dur, start, bool(period), origin)}>'
                f'<path d="{d}" class="{uid}-outline" stroke="{ZIP_COLORS["outline"]}" stroke-width="{.5 * u:g}"/>'
                f'<path d="{d}" class="{uid}-{col}"/></g>')
@@ -419,23 +451,25 @@ def build_header():
     seg = 520
     css += (".run{animation:run 24s linear infinite}"
             f"@keyframes run{{to{{transform:translateX(-{seg}px)}}}}"
-            "@keyframes tapeIn{0%{transform:translateX(660px)}62%{transform:translateX(-18px)}"
-            "80%{transform:translateX(6px)}100%{transform:none}}")
+            + bake("tapeIn", 1.4, lambda t: f"transform:translateX({jelly(t, 660, 0, 1.2, 7):.1f}px) skewX({jelly(t, 0, 24, 1.6, 4):.1f}deg)")
+            + bake("thud", 1.3, lambda t: f"transform:translateY({jelly(t, 0, 9, 2.4, 4):.1f}px) rotate({jelly(t, 0, 1.2, 1.9, 4):.2f}deg)")
+            + bake("thudL", 1.3, lambda t: f"transform:translateY({jelly(t, 0, 6, 2.4, 4):.1f}px) rotate({jelly(t, 0, .8, 1.9, 4):.2f}deg)", period=6))
     reps = "".join(text(i * seg, 0, tape, 13, BG, 700, MONO, extra=f'textLength="{seg}" lengthAdjust="spacing"')
                    for i in range(4))
-    tape_g = (f'<g transform="translate(430 268) rotate(-9)"><g{st(a("tapeIn", .85, 1.0, "cubic-bezier(.2,.8,.2,1)"))}>'
+    tape_g = (f'<g transform="translate(430 268) rotate(-9)"><g{play("thudL", 6, 5.0 + CROUCH + AIR, True, (290, 0))}>'
+              f'<g{play("thud", 1.3, 1.85 + CROUCH + AIR, at=(290, 0))}><g{play("tapeIn", 1.4, 1.0)}>'
               f'<rect x="-40" y="-21" width="560" height="32" fill="{LIME}"/>'
-              f'<g clip-path="url(#tapeclip)"><g class="run">{reps}</g></g></g></g>')
+              f'<g clip-path="url(#tapeclip)"><g class="run">{reps}</g></g></g></g></g></g>')
     # 이름: 라임 바가 쓸고 지나가면 가림막 뒤에서 솟아오름 + 주기적으로 반짝
     nw = tw(NAME, 76) * .95
     css += ("@keyframes wipe{0%{opacity:1;transform:scaleX(0);transform-origin:left center}"
             "45%{opacity:1;transform:scaleX(1);transform-origin:left center}"
             "55%{opacity:1;transform:scaleX(1);transform-origin:right center}"
             "100%{opacity:1;transform:scaleX(0);transform-origin:right center}}"
-            "@keyframes riseN{0%{transform:translateY(110px)}70%{transform:translateY(-6px)}100%{transform:none}}"
-            "@keyframes type{from{transform:scaleX(0)}}")
+            + bake("riseN", 1.4, lambda t: f"transform:translateY({jelly(t, 110, 0, 1.5, 7):.1f}px) {squash(1 + jelly(t, .12, .16, 2.2, 4.5))}")
+            + "@keyframes type{from{transform:scaleX(0)}}")
     name_t = text(44, 140, NAME, 76, HOOD, 800, SANS, ls=-3)
-    name = (f'<g clip-path="url(#nameband)"><g{st(a("riseN", .8, .5, OUT_))}>{name_t}</g></g>'
+    name = (f'<g clip-path="url(#nameband)"><g{play("riseN", 1.4, .5, at=(44, 140))}>{name_t}</g></g>'
             f'<rect x="44" y="76" width="{nw:.0f}" height="78" fill="{LIME}" opacity="0" class="fb"'
             f'{st(a("wipe", .75, .18, INOUT))}/>'
             f'<g clip-path="url(#nameclip)"><rect x="-120" y="60" width="60" height="110" fill="{HOOD}" opacity=".5"'
@@ -467,42 +501,62 @@ def build_header():
 
 # ─────────────── 세 자리 (기획 → 개발 → 검토) ───────────────
 def build_roles():
-    h = 270
-    P = 7.5  # 한 바퀴 시간
-    cw, gap, y0, chh = 232, 40, 76, 132
+    h = 284
+    P, T0 = 7.5, 1.6  # 한 바퀴 시간, 시작
+    cw, gap, y0, chh, rail = 232, 40, 90, 132, 68
     xs = [(W - 3 * cw - 2 * gap) / 2 + i * (cw + gap) for i in range(3)]
     cs = [x + cw / 2 for x in xs]
     step = cw + gap
-    win = [(6, 29), (33, 60), (64, 90)]  # 각 카드가 켜지는 구간(%)
-    css = (f"@keyframes tok{{0%{{opacity:0;transform:translateX(0)}}5%{{opacity:1}}26%{{transform:translateX(0)}}"
-           f"31%{{transform:translateX({step + 14}px)}}34%{{transform:translateX({step}px)}}57%{{transform:translateX({step}px)}}"
-           f"62%{{transform:translateX({2 * step + 14}px)}}65%{{transform:translateX({2 * step}px)}}86%{{opacity:1;"
-           f"transform:translateX({2 * step}px)}}93%,100%{{opacity:0;transform:translateX({2 * step}px)}}}}"
-           "@keyframes ret{0%,86%{opacity:.25}90%{opacity:1}100%{opacity:.25}}")
-    for i, (s0, s1) in enumerate(win):
-        css += (f"@keyframes on{i}{{0%,{s0 - 1}%{{opacity:0}}{s0}%{{opacity:1}}{s1}%{{opacity:1}}{s1 + 2}%,100%{{opacity:0}}}}"
-                f"@keyframes bump{i}{{0%,{s0 - 1}%{{transform:none}}{s0 + 2}%{{transform:translateY(-6px)}}"
-                f"{s0 + 5}%{{transform:translateY(1px)}}{s0 + 7}%,100%{{transform:none}}}}")
+    land = [0, 2.4, 4.8, P]         # 각 자리에 착지하는 순간. 마지막은 다시 기획
+    air = [.5, .5, .75]             # 뛰어가는 시간
+
+    def ball(t):
+        k = min(2, sum(t >= x for x in land[1:]))
+        q, left = t - land[k], land[k + 1] - t
+        x0, x1 = k * step, (k + 1) % 3 * step
+        if left > air[k]:
+            y, x = 0, x0
+            sy = 1 + jelly(q, .25, -.6, 2.8, 5) - .38 * smooth((air[k] + .25 - left) / .2)
+        else:
+            f = 1 - left / air[k]
+            up = smooth(f / .2)
+            x, y = x0 + (x1 - x0) * f, -26 * 4 * f * (1 - f)
+            sy = .62 * (1 - up) + (1 + .25 * (2 * f - 1) ** 2) * up
+        return f"transform:translate({x:.1f}px,{y:.1f}px) {squash(sy)}"
+
+    def ball_in(t):
+        f = min(1, t / .3)
+        return f"opacity:{min(1, f * 3):.2f};transform:translateY({-40 * (1 - f * f):.1f}px)"
+    css = (bake("ball", P, ball) + bake("ballIn", .3, ball_in)
+           + bake("press", 1.5, lambda t: f"transform:translateY({jelly(t, 0, 5, 2.3, 4):.1f}px) {squash(1 + jelly(t, 0, -.1, 2.3, 4))}", period=P)
+           + "@keyframes ret{0%{opacity:1}6%,86%{opacity:.25}90%,100%{opacity:1}}")
+    for i in range(3):
+        s1 = 100 * (land[i + 1] - air[i] - land[i]) / P
+        css += f"@keyframes on{i}{{0%{{opacity:0}}1%,{s1:.1f}%{{opacity:1}}{s1 + 3:.1f}%,100%{{opacity:0}}}}"
     b = label(0, 20, "01", "AI 이후, 한 사람이 세 자리를 오갑니다")
     # 위쪽 레일 + 토큰
-    b += (f'<line x1="{cs[0]}" y1="54" x2="{cs[2]}" y2="54" stroke="{LINE}" stroke-width="2" class="fl"'
+    b += (f'<line x1="{cs[0]}" y1="{rail}" x2="{cs[2]}" y2="{rail}" stroke="{LINE}" stroke-width="2" class="fl"'
           f'{st(a("growX", .9, .3, OUT_))}/>')
     for c in cs:
-        b += f'<circle cx="{c}" cy="54" r="3" fill="{DIM}"/>'
-    b += (f'<g{st(a("fadeIn", .3, 1.6, "ease-out"))}><circle cx="{cs[0]}" cy="54" r="7" fill="{LIME}"'
-          f'{st(a("tok", P, 1.6, "cubic-bezier(.5,0,.2,1)", True))}/></g>')
+        b += f'<circle cx="{c}" cy="{rail}" r="3" fill="{DIM}"/>'
+    for i, c in enumerate(cs):      # 착지할 때 튀는 파편
+        o, k = burst(f"bs{i}", c, rail - 3, 8, 46, 5, [LIME, GREEN_LT], T0 + land[i], P, (math.pi * 1.02, math.pi * 1.98))
+        b += o
+        css += k
+    b += (f'<g{play("ballIn", .3, T0 - .3)}><circle cx="{cs[0]}" cy="{rail - 9}" r="8" fill="{LIME}"'
+          f'{play("ball", P, T0, True, (cs[0], rail - 1))}/></g>')
     # 카드
     for i, ((name, en, desc), x) in enumerate(zip(ROLES, xs)):
         d = .35 + i * .14
         inner = (f'<rect x="{x + .5}" y="{y0 + .5}" width="{cw - 1}" height="{chh - 1}" rx="12" fill="{CARD}" stroke="{LINE}"/>'
                  f'<rect x="{x + .5}" y="{y0 + .5}" width="{cw - 1}" height="{chh - 1}" rx="12" fill="none" '
-                 f'stroke="{LIME}" stroke-width="1.5" opacity="0"{st(a(f"on{i}", P, 1.6, "linear", True))}/>'
+                 f'stroke="{LIME}" stroke-width="1.5" opacity="0"{st(a(f"on{i}", P, T0 + land[i], "linear", True))}/>'
                  + text(x + 22, y0 + 34, f"{i + 1:02d}", 11, DIM, 500, MONO, ls=1)
                  + text(x + cw - 22, y0 + 34, en, 11, GREEN_LT, 600, MONO, "end", ls=2)
                  + text(x + 22, y0 + 68, name, 24, HOOD, 800, SANS, ls=-.5))
         for j, ln in enumerate(wrap(desc, 13, cw - 44)[:3]):
             inner += text(x + 22, y0 + 94 + j * 19, ln, 13, MUTED)
-        b += (f'<g class="fb"{st(a("cardIn", .7, d, SNAP))}><g{st(a(f"bump{i}", P, 1.6, "ease-out", True))}>'
+        b += (f'<g class="fb"{st(a("cardIn", .7, d, SNAP))}><g{play("press", P, T0 + land[i], True, (x + cw / 2, y0 + chh))}>'
               f'{inner}</g></g>')
     # 사이 화살표
     for i in range(2):
@@ -513,7 +567,7 @@ def build_roles():
     # 되돌아가는 화살표 (검토 → 다시 기획)
     yb = y0 + chh + 14
     path = f"M {cs[2]} {yb} C {cs[2]} {yb + 34}, {cs[0]} {yb + 34}, {cs[0]} {yb}"
-    b += (f'<g{st(a("ret", P, 1.6, "linear", True))}>'
+    b += (f'<g{st(a("ret", P, T0, "linear", True))}>'
           f'<path d="{path}" fill="none" stroke="{GREEN}" stroke-width="2" stroke-dasharray="6 4"'
           f'{st(a("march", .8, 0, "linear", True))}/>'
           f'<path d="M {cs[0] - 6} {yb + 8} l 6 -8 l 6 8" fill="none" stroke="{GREEN}" stroke-width="2" '
@@ -529,19 +583,24 @@ def build_skills():
     n = len(SKILLS)
     h = top + row * n + 8
     b = label(0, 20, "02", "하는 일", uid="lb2")
-    # 게임 메뉴 커서: 줄을 하나씩 톡톡 내려감
-    P = 1.4 * n
-    kf = []
-    for i in range(n):
-        p0 = 100 * i / n
-        y = i * row
-        kf.append(f"{p0:.1f}%{{transform:translateY({y}px)}}")
-        if i + 1 < n:
-            kf.append(f"{p0 + 100 / n - 4:.1f}%{{transform:translateY({y}px)}}")
-            kf.append(f"{p0 + 100 / n - 1.5:.1f}%{{transform:translateY({y + row + 5}px)}}")
-    kf.append(f"{100 - 5:.1f}%{{transform:translateY({(n - 1) * row}px)}}")
-    kf.append(f"100%{{transform:translateY(0)}}")
-    css = "@keyframes cur{" + "".join(kf) + "}"
+    # 게임 메뉴 커서: 물방울처럼 늘어나며 다음 줄로, 도착하면 출렁
+    D, MOVE, T0 = 1.4, .24, 1.0
+    P = D * n
+
+    def cursor(t):
+        k = min(n - 1, int(t / D + 1e-9))
+        q = t - k * D
+        f = max(0, (q - D + MOVE) / MOVE)
+        y = (k + ((k + 1) % n - k) * smooth(f)) * row
+        sy = 1 + (jelly(q, 0, -.5, 2.8, 5) if not f else .9 * math.sin(math.pi * f))
+        return f"transform:translate({jelly(q, 0, 7, 2.2, 4.5) if not f else 0:.1f}px,{y:.1f}px) {squash(sy)}"
+
+    def nudge(sign):                # 커서가 있는 동안 밀려나 있다가, 떠나면 튕겨 돌아옴
+        def fn(t):
+            x = 1 - jelly(t, 1, 0, 2.2, 5) if t < D - MOVE else jelly(t - D + MOVE, 1, 0, 2.2, 5)
+            return f"transform:translateX({sign * 9 * x:.1f}px)"
+        return fn
+    css = bake("cur", P, cursor) + bake("nudgeR", 2.4, nudge(1), period=P) + bake("nudgeL", 2.4, nudge(-1), period=P)
     for i, (title, desc, tools) in enumerate(SKILLS):
         y = top + i * row
         d = .2 + i * .09
@@ -549,11 +608,11 @@ def build_skills():
         b += f'<g{st(a("fadeIn", .4, d + .1, "ease-out"))}>{text(0, y + 35, f"{i + 1:02d}", 12, DIM, 500, MONO)}</g>'
         b += (f'<clipPath id="r{i}"><rect x="40" y="{y + 8}" width="236" height="40"/></clipPath>'
               f'<g clip-path="url(#r{i})"><g{st(a("rise", .6, d + .12, SNAP))}>'
-              f'{text(44, y + 36, title, 17, HOOD, 700)}</g></g>')
+              f'<g{play("nudgeR", P, T0 + i * D, True)}>{text(44, y + 36, title, 17, HOOD, 700)}</g></g></g>')
         b += f'<g{st(a("fadeUp", .6, d + .2, OUT_))}>{text(280, y + 36, desc, 14, MUTED)}</g>'
-        b += f'<g{st(a("slideR", .6, d + .25, SNAP))}>{text(W, y + 35, tools, 12, GREEN_LT, 500, MONO, "end")}</g>'
+        b += f'<g{st(a("slideR", .6, d + .25, SNAP))}><g{play("nudgeL", P, T0 + i * D, True)}>{text(W, y + 35, tools, 12, GREEN_LT, 500, MONO, "end")}</g></g>'
     b += f'<line x1="0" y1="{h - 8}" x2="{W}" y2="{h - 8}" stroke="{LINE}" class="fl"{st(a("growX", .8, .2 + n * .09, OUT_))}/>'
-    b += (f'<g{st(a("fadeIn", .3, 1.0, "ease-out"))}><g{st(a("cur", P, 1.0, "cubic-bezier(.3,1.6,.5,1)", True))}>'
+    b += (f'<g{st(a("fadeIn", .3, 1.0, "ease-out"))}><g{play("cur", P, T0, True, (28, top + 28))}>'
           f'<path d="M 24 {top + 23} l 8 5 l -8 5 z" fill="{LIME}"/></g></g>')
     return svg(h, b, "하는 일: " + ", ".join(t for t, *_ in SKILLS), css, panel=True)
 
@@ -565,13 +624,23 @@ CW, CH = 412, 150
 def build_card(i, name, desc, lang, stars, tag, cw=CW):
     col = LANG_COLORS.get(lang, MUTED)
     d = .1 + (i - 1) * .12
+    PC, beat = 6, d + 2.2 + (i % 4) * .5      # 쉬는 주기, 첫 점프 (카드마다 엇갈리게)
+
+    def card_in(t):                           # 그림 밖으로 잘리지 않게 1배를 넘지 않는 출렁임
+        k = math.exp(-4 * t)
+        w = 2 * math.pi * 2.2 * t
+        return (f"opacity:{min(1, t * 6):.2f};transform:scale({1 - .07 * k * (1 - math.cos(w)) / 2:.4f},"
+                f"{1 - .22 * k * (1 + math.cos(w)) / 2:.4f})")
+    css = bake("cardJ", 1.4, card_in) + bake("hopS", 1.6, jump(6, .9), period=PC)
     b = (f'<rect x=".5" y=".5" width="{cw - 1}" height="{CH - 1}" rx="12" fill="{CARD}" stroke="{LINE}"/>'
          + f'<g{st(a("fadeIn", .4, d + .2, "ease-out"))}>{text(24, 36, f"{i:02d}", 11, DIM, 500, MONO, ls=1)}</g>')
     if tag:
         tx = 52
+        wt = tw(tag, 10) + len(tag) + 16
         b += (f'<g class="fb"{st(a("stamp", .55, d + .55, "cubic-bezier(.3,1.3,.5,1)"))}>'
-              f'<rect x="{tx}" y="23" width="{tw(tag, 10) + len(tag) + 16:.0f}" height="18" rx="3" fill="{LIME}"/>'
-              + text(tx + 8, 36, tag, 10, BG, 700, MONO, ls=1) + "</g>")
+              f'<g{play("hopS", PC, beat, True, (tx + wt / 2, 41))}>'
+              f'<rect x="{tx}" y="23" width="{wt:.0f}" height="18" rx="3" fill="{LIME}"/>'
+              + text(tx + 8, 36, tag, 10, BG, 700, MONO, ls=1) + "</g></g>")
     b += (f'<clipPath id="n"><rect x="20" y="48" width="{cw - 40}" height="32"/></clipPath>'
           f'<g clip-path="url(#n)"><g{st(a("rise", .65, d + .25, SNAP))}>{text(24, 72, name, 21, HOOD, 700, ls=-0.4)}</g></g>')
     for j, line in enumerate(wrap(desc, 14, cw - 48 if cw == CW else cw * .62)[:2]):
@@ -580,17 +649,20 @@ def build_card(i, name, desc, lang, stars, tag, cw=CW):
     if tag == "NOW":  # 지금 작업 중: 점에서 파동
         b += (f'<circle cx="{dx:.0f}" cy="32" r="4.5" fill="none" stroke="{col}" stroke-width="1.5" class="fb"'
               f'{st(a("ring", 1.8, d + 1, "ease-out", True))}/>')
-    b += (f'<g class="fb"{st(a("pop", .5, d + .3, SNAP2))}><circle cx="{dx:.0f}" cy="32" r="4.5" fill="{col}"/></g>'
+    b += (f'<g class="fb"{st(a("pop", .5, d + .3, SNAP2))}><circle cx="{dx:.0f}" cy="32" r="4.5" fill="{col}"{"" if tag == "NOW" else play("hopS", PC, beat + .25, True, (dx, 36.5))}/></g>'
           + f'<g{st(a("fadeIn", .4, d + .35, "ease-out"))}>{text(cw - 24, 36, lang or "—", 12, MUTED, 500, MONO, "end")}</g>')
     if stars:
         b += (f'<g{st(a("fadeIn", .4, d + .5, "ease-out"))}>{text(cw - 38, CH - 20, str(stars), 12, LIME, 500, MONO, "end")}</g>'
-              f'<g class="fb"{st(a("drop", .6, d + .5, "ease-out"), a("twinkle", 5, d + 2 + i * .4, "ease-in-out", True))}>'
-              f'{text(cw - 24, CH - 20, "★", 13, LIME, 500, SANS, "end")}</g>')
+              f'<g class="fb"{st(a("drop", .6, d + .5, "ease-out"))}><g{play("hopL", PC, beat + .5, True, (cw - 30.5, CH - 19))}>'
+              f'{text(cw - 24, CH - 20, "★", 13, LIME, 500, SANS, "end")}</g></g>')
+        o, k = burst("sb", cw - 30.5, CH - 26, 7, 30, 3.5, [LIME, HOOD], beat + .5 + CROUCH, PC)
+        b += o
+        css += bake("hopL", 1.6, jump(13, 1.2), period=PC) + k
     b += (f'<clipPath id="c"><rect width="{cw}" height="{CH}" rx="12"/></clipPath>'
           f'<g clip-path="url(#c)"><rect x="-140" y="-20" width="70" height="{CH + 40}" fill="{HOOD}" opacity=".06"'
           f'{st(a("shine", 9, 3 + i * .7, "ease-in-out", True))}/></g>')
-    body = f'<g class="fb"{st(a("cardIn", .7, d, SNAP))}>{b}</g>'
-    return svg(CH, body, name, w=cw)
+    body = f'<g{play("cardJ", 1.4, d, at=(cw / 2, CH))}>{b}</g>'
+    return svg(CH, body, name, css, w=cw)
 
 
 def build_title(num, title):
@@ -663,36 +735,43 @@ def build_activity(total, weeks):
     for i, (v, k) in enumerate(stats):
         x = i * W / 4
         o, c = odometer(x, 86, v, 38, LIME if i == 0 else HOOD, .25 + i * .12, f"od{i}")
-        b += o + f'<g{st(a("fadeUp", .5, .5 + i * .12, OUT_))}>{text(x, 112, k, 12, MUTED, 500)}</g>'
+        b += (f'<g{play("hopN", 8, 6.4 + i * .16, True, (x + tw(v, 38) / 2, 86))}>{o}</g>'
+              f'<g{st(a("fadeUp", .5, .5 + i * .12, OUT_))}>{text(x, 112, k, 12, MUTED, 500)}</g>')
         css += c
     step = W / max(len(weeks[-53:]), 1)
     cell = round(step - 3, 1)
     gy = 150
     days = [c for w in weeks for c in w]
     mx = max([n for _, n in days] or [1]) or 1
-    lastm, best_xy = None, None
+    lastm = None
+    PA, SCAN, TS = 8, 2.4, 3.2      # 주기, 훑는 시간, 첫 스캔
+    css += bake("wave", 1.5, lambda t: f"transform:translateY({jelly(t, 0, 13, 1.5, 3.6):.1f}px) "
+                f"scaleY({1 + jelly(t, 0, -.04, 1.5, 3.6):.3f})", period=PA)
+    css += bake("hopN", 1.6, jump(7, .5), period=PA)
     for wi, w in enumerate(weeks[-53:]):
+        b += f'<g{play("wave", PA, TS + SCAN * wi * step / W, True, (wi * step, gy + 7 * step))}>'
+        ring = ""
         for d, n in w:
             wd = (dt.date.fromisoformat(d).weekday() + 1) % 7
             lvl = 0 if n == 0 else 1 + min(3, int(3.999 * math.log1p(n) / math.log1p(mx)))
             x, y = wi * step, gy + wd * step
             if d == best[0]:
-                best_xy = (x, y)
+                # 가장 많이 한 날: 계속 파동
+                ring = (f'<g{st(a("fadeIn", .2, 2.4, "ease-out"))}><rect x="{x:.1f}" y="{y:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="none" '
+                        f'stroke="{LIME}" stroke-width="1.5" class="fb"{st(a("ring", 2.2, 2.4, "ease-out", True))}/></g>')
             dl = .5 + wi * .016 + wd * .025  # 대각선으로 퍼지는 물결
             b += (f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="{RAMP[lvl]}" class="fb"'
                   f'{st(a("pop", .45, dl, SNAP2))}/>')
+        b += ring + "</g>"
         m = dt.date.fromisoformat(w[0][0]).month
         if m != lastm and wi < 51:
             b += f'<g{st(a("fadeIn", .4, .5 + wi * .016, "ease-out"))}>{text(round(wi * step, 1), gy - 10, f"{m}월", 11, DIM, 500, MONO)}</g>'
             lastm = m
-    if best_xy:  # 가장 많이 한 날: 계속 파동
-        b += (f'<rect x="{best_xy[0]:.1f}" y="{best_xy[1]:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="none" '
-              f'stroke="{LIME}" stroke-width="1.5" class="fb"{st(a("ring", 2.2, 2.4, "ease-out", True))}/>')
     # 훑고 지나가는 스캔 라인
-    css += ("@keyframes scan{0%{opacity:0;transform:translateX(0)}3%{opacity:.55}30%{opacity:.55;"
-            f"transform:translateX({W}px)}}33%,100%{{opacity:0;transform:translateX({W}px)}}}}")
+    css += bake("scan", SCAN, lambda t: f"opacity:{.55 * smooth(t / .2) * smooth((SCAN - t) / .2):.2f};"
+                f"transform:translateX({W * t / SCAN:.1f}px)", fps=10, period=PA)
     b += (f'<rect x="-3" y="{gy - 4}" width="3" height="{7 * step + 6:.0f}" rx="1.5" fill="{LIME}" opacity="0"'
-          f'{st(a("scan", 8, 3.2, "cubic-bezier(.45,0,.55,1)", True))}/>')
+          f'{st(a("scan", PA, TS, "linear", True))}/>')
     ly = round(gy + 7 * step + 20)
     lg = text(0, ly + 9, "적음", 11, DIM, 500)
     for i, c in enumerate(RAMP):
@@ -710,21 +789,26 @@ def build_langs(langs):
         top.append(("기타", rest))
     h = 84
     b = label(0, 20, "05", "언어", uid="lb5")
+    PL, TL = 6, 2.4
+    css = (bake("stretch", 1.2, lambda t: f"transform:scale({1 - jelly(t, 1, 0, 1.8, 6):.3f},{1 + jelly(t, 0, .7, 1.8, 5):.3f})")
+           + bake("bulge", 1.5, lambda t: f"transform:scaleY({1 + jelly(t, 0, 1.3, 1.8, 4):.3f})", period=PL)
+           + bake("hopD", 1.6, jump(9, 1.1), period=PL))
     x, ex = 0.0, iter(EXTRA)
     cols = [LANG_COLORS.get(n) or next(ex, DIM) for n, _ in top]
     for k, ((n, v), c) in enumerate(zip(top, cols)):
         wdt = (W - 2 * (len(top) - 1)) * v / tot
-        b += (f'<rect x="{x:.1f}" y="40" width="{max(wdt, 2):.1f}" height="10" fill="{c}" class="fl"'
-              f'{st(a("growX", .7, .3 + k * .13, SNAP))}/>')
+        b += (f'<g{play("bulge", PL, TL + k * .14, True, (x, 45))}>'
+              f'<rect x="{x:.1f}" y="40" width="{max(wdt, 2):.1f}" height="10" fill="{c}" class="fl"'
+              f'{st(a("stretch", 1.2, .3 + k * .13, "linear"))}/></g>')
         x += wdt + 2
     lx = 0
     for k, ((n, v), c) in enumerate(zip(top, cols)):
         pct = f"{100 * v / tot:.1f}%"
         b += (f'<g{st(a("fadeUp", .5, .5 + k * .08, SNAP))}>'
-              f'<rect x="{lx:.0f}" y="72" width="8" height="8" fill="{c}"/>' + text(f"{lx + 14:.0f}", 80, n, 13, HOOD, 600)
+              f'<rect x="{lx:.0f}" y="72" width="8" height="8" fill="{c}"{play("hopD", PL, TL + .1 + k * .14, True, (lx + 4, 80))}/>' + text(f"{lx + 14:.0f}", 80, n, 13, HOOD, 600)
               + text(f"{lx + 22 + tw(n, 13) * 1.05:.0f}", 80, pct, 12, MUTED, 400, MONO) + "</g>")
         lx += 22 + tw(n, 13) * 1.05 + tw(pct, 12) + 26
-    return svg(h, b, "언어 비율: " + ", ".join(f"{n} {100 * v / tot:.0f}%" for n, v in top), panel=True)
+    return svg(h, b, "언어 비율: " + ", ".join(f"{n} {100 * v / tot:.0f}%" for n, v in top), css, panel=True)
 
 
 # ─────────────── README ───────────────
