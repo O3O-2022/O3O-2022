@@ -772,25 +772,33 @@ def odometer(x, base, s, size, fill, delay, uid):
 RAMP = [CELL, GREEN_DK, GREEN, GREEN_LT, LIME]
 
 
-RUNNER = [  # 털뭉치 도트 (오른쪽을 봄): w 털, b 밝은 털, s 그늘, h 뿔, k 눈, m 입, t 혀, T 혀 그늘, d 발
-    ".....w.w.w......",
-    "..h.wbbbbbww.h..",
-    ".hhwbbbbbbbwwhh.",
-    ".hwwbbbbbbbbwwh.",
-    "..wwwwwwkbbbkww.",
-    "..swwwwwkwwwkwww",
-    "..swwwwwwwwwwwww",
-    "..sswwwwwmmmmttt",
-    "..ssswwwmtttttTT",
-    "...ssswwwmmtttT.",
-    "....sssswwww....",
-    "....dd....dd....",
+RUNNER = [  # 털뭉치 도트: 보내 준 도트 그림을 폭 24칸으로 줄임 (오른쪽을 봄)
+    "........edd...h.........",
+    "........gcbacghh........",
+    "...hkhkhdbaaaabgm.......",
+    "..hhhhhhdbaaaaaac.......",
+    ".mhgghhebaaaaaaade......",
+    ".hgggggcbaacecaadje.....",
+    ".hh..hdcbabgjgaaacbbe...",
+    ".....ecbbbbggebaaaaab...",
+    ".....dbbbbaaaaaaabbcce..",
+    "....eccbaaaaaaabbccede..",
+    "....edbaabbaabcccdejg...",
+    "....dbccbcbbceedmmTTtTT.",
+    "...dccdcecddgmgmTTTtttt.",
+    "...eccbgjmmmTTTttttTtptT",
+    "...edcbbemjmmTtttppptttT",
+    "....ddcbbbcddeTTttpppttT",
+    "....gedcbbbbbcdeTtttttt.",
+    ".....jedccbcccddemtttT..",
+    ".......eddcddddee..TT...",
+    ".......gdeegegj.........",
+    "........gmjj............",
 ]
-RUNNER_COL = {"w": "#cfe2f3", "b": "#eef6fc", "s": "#94b3d1", "h": "#8a6a43", "k": "#1b2330",
-              "m": "#3a2a3a", "t": "#ee6c98", "T": "#b9426e", "d": "#5e4529"}
+RUNNER_COL = {"T": "#c43e68", "a": "#ecf6fc", "b": "#d6e9f8", "c": "#bad4ec", "d": "#96b4d4", "e": "#6e8caf", "g": "#848488", "h": "#805c3a", "j": "#1e2434", "k": "#aa8254", "m": "#461828", "p": "#f696b2", "t": "#e8688e"}
 
 
-def grass_runner(targets, cell, u=1.8, T0=2.4):
+def grass_runner(targets, cell, u=1.05, T0=2.4):
     """잔디 위를 뛰어다니는 캐릭터. targets는 밟을 칸 가운데 (x, y) 목록, 왼쪽부터.
 
     흐름: 첫 칸에 위에서 떨어짐 → 칸에서 칸으로 통통 (멀리 갈수록 높고 오래) → 밟은 칸은 라임색으로 번쩍하며 튐
@@ -866,7 +874,7 @@ def grass_runner(targets, cell, u=1.8, T0=2.4):
     def cells(keys, grow=0.0):
         return "".join(f"M{left + c * u - grow:.1f} {topy + r * u - grow:.1f}h{u + 2 * grow:.1f}v{u + 2 * grow:.1f}h{-u - 2 * grow:.1f}z"
                        for r, row in enumerate(RUNNER) for c, ch in enumerate(row) if ch in keys)
-    sprite = f'<path d="{cells("".join(RUNNER_COL), 1.1)}" fill="{BG}"/>'
+    sprite = f'<path d="{cells("".join(RUNNER_COL), .9)}" fill="{BG}"/>'
     for key, col in RUNNER_COL.items():
         sprite += f'<path d="{cells(key)}" fill="{col}"/>'
     out += (f'<g opacity="0"{play("run", period, T0, True, (fx0, fy0 + 2))}>{sprite}</g>')
