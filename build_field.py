@@ -772,22 +772,25 @@ def odometer(x, base, s, size, fill, delay, uid):
 RAMP = [CELL, GREEN_DK, GREEN, GREEN_LT, LIME]
 
 
-RUNNER = [  # 프로필 캐릭터를 줄인 도트: g 머리, l 밝은 머리, s 얼굴, k 눈, h 후드, t 가슴 태그, d 발
-    "..gggg..",
-    ".gllggg.",
-    "gglggggg",
-    "ggssssgg",
-    "g.sksks.",
-    "..ssss..",
-    ".hhhhhh.",
-    "hhhthhhh",
-    ".hhhhhh.",
-    ".dd..dd.",
+RUNNER = [  # 털뭉치 도트 (오른쪽을 봄): w 털, b 밝은 털, s 그늘, h 뿔, k 눈, m 입, t 혀, T 혀 그늘, d 발
+    ".....w.w.w......",
+    "..h.wbbbbbww.h..",
+    ".hhwbbbbbbbwwhh.",
+    ".hwwbbbbbbbbwwh.",
+    "..wwwwwwkbbbkww.",
+    "..swwwwwkwwwkwww",
+    "..swwwwwwwwwwwww",
+    "..sswwwwwmmmmttt",
+    "..ssswwwmtttttTT",
+    "...ssswwwmmtttT.",
+    "....sssswwww....",
+    "....dd....dd....",
 ]
-RUNNER_COL = {"g": GREEN, "l": GREEN_LT, "s": SKIN, "k": BG, "h": HOOD, "t": LIME, "d": "#3a4448"}
+RUNNER_COL = {"w": "#cfe2f3", "b": "#eef6fc", "s": "#94b3d1", "h": "#8a6a43", "k": "#1b2330",
+              "m": "#3a2a3a", "t": "#ee6c98", "T": "#b9426e", "d": "#5e4529"}
 
 
-def grass_runner(targets, cell, u=2.2, T0=2.4):
+def grass_runner(targets, cell, u=1.8, T0=2.4):
     """잔디 위를 뛰어다니는 캐릭터. targets는 밟을 칸 가운데 (x, y) 목록, 왼쪽부터.
 
     흐름: 첫 칸에 위에서 떨어짐 → 칸에서 칸으로 통통 (멀리 갈수록 높고 오래) → 밟은 칸은 라임색으로 번쩍하며 튐
@@ -810,7 +813,7 @@ def grass_runner(targets, cell, u=2.2, T0=2.4):
     lands = [IN] + [s + d for s, d, _ in hops]     # 각 칸에 닿는 시각
 
     fx0, fy0 = targets[0]
-    sw, sh = 8 * u, 10 * u
+    sw, sh = len(RUNNER[0]) * u, len(RUNNER) * u
 
     def pose(t):
         if t < IN:                                  # 위에서 떨어짐
@@ -863,7 +866,7 @@ def grass_runner(targets, cell, u=2.2, T0=2.4):
     def cells(keys, grow=0.0):
         return "".join(f"M{left + c * u - grow:.1f} {topy + r * u - grow:.1f}h{u + 2 * grow:.1f}v{u + 2 * grow:.1f}h{-u - 2 * grow:.1f}z"
                        for r, row in enumerate(RUNNER) for c, ch in enumerate(row) if ch in keys)
-    sprite = f'<path d="{cells("glskhtd", 1.2)}" fill="{BG}"/>'
+    sprite = f'<path d="{cells("".join(RUNNER_COL), 1.1)}" fill="{BG}"/>'
     for key, col in RUNNER_COL.items():
         sprite += f'<path d="{cells(key)}" fill="{col}"/>'
     out += (f'<g opacity="0"{play("run", period, T0, True, (fx0, fy0 + 2))}>{sprite}</g>')
