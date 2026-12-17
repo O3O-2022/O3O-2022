@@ -24,6 +24,8 @@
 
 <br/>
 
+<img src="field/recent.svg" width="100%" alt="최근 활동"/>
+
 <img src="field/activity.svg" width="100%" alt="최근 1년 기여 그래프"/>
 
 <img src="field/langs.svg" width="100%" alt="언어 비율"/>

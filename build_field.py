@@ -619,10 +619,38 @@ def build_skills():
 
 
 # ─────────────── 저장소 카드 ───────────────
-CW, CH = 412, 150
+CW, CH = 412, 166
+KST = dt.timezone(dt.timedelta(hours=9))
+TODAY = dt.datetime.now(KST).date()
 
 
-def build_card(i, name, desc, lang, stars, tag, cw=CW):
+def kst_date(iso):
+    return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(KST).date()
+
+
+def ago(day):
+    """날짜 → '오늘', '어제', '3일 전', '2개월 전'."""
+    n = (TODAY - day).days
+    if n <= 0:
+        return "오늘"
+    if n == 1:
+        return "어제"
+    if n < 30:
+        return f"{n}일 전"
+    if n < 365:
+        return f"{n // 30}개월 전"
+    return f"{n // 365}년 전"
+
+
+def fork_icon(x, y, col):
+    """포크 모양 (글꼴에 기대지 않게 직접 그림). (x, y)는 왼쪽 위, 10×12."""
+    return (f'<g fill="none" stroke="{col}" stroke-width="1.6" stroke-linecap="round">'
+            f'<circle cx="{x + 2}" cy="{y + 2}" r="1.7"/><circle cx="{x + 8}" cy="{y + 2}" r="1.7"/>'
+            f'<circle cx="{x + 5}" cy="{y + 10.5}" r="1.7"/>'
+            f'<path d="M{x + 2} {y + 3.8}v1.2q0 2 3 2q3 0 3 -2v-1.2M{x + 5} {y + 7}v1.8"/></g>')
+
+
+def build_card(i, name, desc, lang, stars, tag, cw=CW, forks=0, pushed=None):
     col = LANG_COLORS.get(lang, MUTED)
     d = .1 + (i - 1) * .12
     PC, beat = 6, d + 2.2 + (i % 4) * .5      # 쉬는 주기, 첫 점프 (카드마다 엇갈리게)
@@ -652,13 +680,31 @@ def build_card(i, name, desc, lang, stars, tag, cw=CW):
               f'{st(a("ring", 1.8, d + 1, "ease-out", True))}/>')
     b += (f'<g class="fb"{st(a("pop", .5, d + .3, SNAP2))}><circle cx="{dx:.0f}" cy="32" r="4.5" fill="{col}"{"" if tag == "NOW" else play("hopS", PC, beat + .25, True, (dx, 36.5))}/></g>'
           + f'<g{st(a("fadeIn", .4, d + .35, "ease-out"))}>{text(cw - 24, 36, lang or "—", 12, MUTED, 500, MONO, "end")}</g>')
+    # 아래 줄: 왼쪽은 마지막 업데이트, 오른쪽은 별과 포크 (숫자는 매일 갱신)
+    by = CH - 20
+    css += bake("numIn", .9, lambda t: f"opacity:{min(1, t * 8):.2f};transform:translateY({-14 * jelly(t, 0, 1, 2.2, 6):.1f}px) "
+                f"{squash(1 + jelly(t, .3, 0, 2.6, 6))}")
+    if pushed:
+        fresh = (TODAY - pushed).days <= 7
+        ux = 24
+        if fresh:   # 일주일 안에 손댄 저장소: 초록 점이 파동
+            b += (f'<circle cx="28" cy="{by - 4}" r="3.5" fill="none" stroke="{GREEN_LT}" stroke-width="1.3" class="fb"'
+                  f'{st(a("ring", 2.2, d + 1.2, "ease-out", True))}/>'
+                  f'<g class="fb"{st(a("pop", .5, d + .55, SNAP2))}><circle cx="28" cy="{by - 4}" r="3.5" fill="{GREEN_LT}"/></g>')
+            ux = 38
+        b += (f'<g{st(a("fadeUp", .5, d + .5, OUT_))}>{text(ux, by, ago(pushed) + " 업데이트", 12, GREEN_LT if fresh else DIM, 500)}</g>')
+    rx = cw - 24
     if stars:
-        b += (f'<g{st(a("fadeIn", .4, d + .5, "ease-out"))}>{text(cw - 38, CH - 20, str(stars), 12, LIME, 500, MONO, "end")}</g>'
-              f'<g class="fb"{st(a("drop", .6, d + .5, "ease-out"))}><g{play("hopL", PC, beat + .5, True, (cw - 30.5, CH - 19))}>'
-              f'{text(cw - 24, CH - 20, "★", 13, LIME, 500, SANS, "end")}</g></g>')
-        o, k = burst("sb", cw - 30.5, CH - 26, 7, 30, 3.5, [LIME, HOOD], beat + .5 + CROUCH, PC)
+        b += (f'<g{play("numIn", .9, d + .55, at=(rx - 14, by))}>{text(rx - 14, by, str(stars), 12, LIME, 500, MONO, "end")}</g>'
+              f'<g class="fb"{st(a("drop", .6, d + .5, "ease-out"))}><g{play("hopL", PC, beat + .5, True, (rx - 6.5, by + 1))}>'
+              f'{text(rx, by, "★", 13, LIME, 500, SANS, "end")}</g></g>')
+        o, k = burst("sb", rx - 6.5, by - 6, 7, 30, 3.5, [LIME, HOOD], beat + .5 + CROUCH, PC)
         b += o
         css += bake("hopL", 1.6, jump(13, 1.2), period=PC) + k
+        rx -= 14 + tw(str(stars), 12) + 16
+    if forks:
+        b += (f'<g{play("numIn", .9, d + .65, at=(rx - 16, by))}>{text(rx - 16, by, str(forks), 12, HOOD, 500, MONO, "end")}</g>'
+              f'<g class="fb"{st(a("pop", .5, d + .6, SNAP2))}>{fork_icon(rx - 10, by - 11, MUTED)}</g>')
     b += (f'<clipPath id="c"><rect width="{cw}" height="{CH}" rx="12"/></clipPath>'
           f'<g clip-path="url(#c)"><rect x="-140" y="-20" width="70" height="{CH + 40}" fill="{HOOD}" opacity=".06"'
           f'{st(a("shine", 9, 3 + i * .7, "ease-in-out", True))}/></g>')
@@ -726,11 +772,109 @@ def odometer(x, base, s, size, fill, delay, uid):
 RAMP = [CELL, GREEN_DK, GREEN, GREEN_LT, LIME]
 
 
+RUNNER = [  # 프로필 캐릭터를 줄인 도트: g 머리, l 밝은 머리, s 얼굴, k 눈, h 후드, t 가슴 태그, d 발
+    "..gggg..",
+    ".gllggg.",
+    "gglggggg",
+    "ggssssgg",
+    "g.sksks.",
+    "..ssss..",
+    ".hhhhhh.",
+    "hhhthhhh",
+    ".hhhhhh.",
+    ".dd..dd.",
+]
+RUNNER_COL = {"g": GREEN, "l": GREEN_LT, "s": SKIN, "k": BG, "h": HOOD, "t": LIME, "d": "#3a4448"}
+
+
+def grass_runner(targets, cell, u=2.2, T0=2.4):
+    """잔디 위를 뛰어다니는 캐릭터. targets는 밟을 칸 가운데 (x, y) 목록, 왼쪽부터.
+
+    흐름: 첫 칸에 위에서 떨어짐 → 칸에서 칸으로 통통 (멀리 갈수록 높고 오래) → 밟은 칸은 라임색으로 번쩍하며 튐
+          → 마지막 칸에서 크게 뛰어 위로 사라지며 반짝이 → 잠깐 쉬고 처음부터."""
+    if len(targets) > 48:      # 너무 길면 고르게 솎음
+        k = len(targets) / 48
+        targets = [targets[round(i * k)] for i in range(48)] + [targets[-1]]
+    lit = [t[2] for t in targets]
+    targets = [(x, y) for x, y, _ in targets]
+    GROUND, IN, OUT = .13, .5, .6
+    hops = []                  # (출발 시각, 비행 시간, 높이)
+    t = IN + GROUND
+    for (x0, y0), (x1, y1) in zip(targets, targets[1:]):
+        dist = math.hypot(x1 - x0, y1 - y0)
+        dur = .24 + .0035 * min(dist, 120)
+        hops.append((t, dur, 9 + min(dist, 120) * .12))
+        t += dur + GROUND
+    t_out = t
+    period = t_out + OUT + 1.6
+    lands = [IN] + [s + d for s, d, _ in hops]     # 각 칸에 닿는 시각
+
+    fx0, fy0 = targets[0]
+    sw, sh = 8 * u, 10 * u
+
+    def pose(t):
+        if t < IN:                                  # 위에서 떨어짐
+            p = t / IN
+            f = min(1, p / .6)
+            if p < .6:
+                return f"opacity:{min(1, f * 3):.2f};transform:translate(0px,{-70 * (1 - f * f):.1f}px) {squash(1.15)}"
+            return f"opacity:1;transform:translate(0px,0px) {squash(1 + jelly(t - .6 * IN, -.3, 0, 3, 7))}"
+        if t >= t_out:                              # 크게 뛰어 사라짐
+            q = (t - t_out) / OUT
+            x, y = targets[-1][0] - fx0, targets[-1][1] - fy0
+            return (f"opacity:{1 - smooth((q - .55) / .45):.2f};transform:translate({x + 30 * q:.1f}px,"
+                    f"{y - 120 * q + 40 * q * q:.1f}px) rotate({-200 * q:.0f}deg) {squash(1.2)}")
+        for k, (s, d, hgt) in enumerate(hops):
+            if t < s:                               # 칸 위에 서 있음: 착지 출렁 + 다음 도약 준비
+                x, y = targets[k][0] - fx0, targets[k][1] - fy0
+                q = t - lands[k]
+                sy = 1 + jelly(q, -.28, 0, 3.2, 9) - .18 * smooth((t - (s - .07)) / .07)
+                return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) {squash(sy)}"
+            if t < s + d:                           # 날아가는 중
+                f = (t - s) / d
+                (x0, y0), (x1, y1) = targets[k], targets[k + 1]
+                x = x0 + (x1 - x0) * f - fx0
+                y = y0 + (y1 - y0) * f - fy0 - hgt * 4 * f * (1 - f)
+                sy = 1 + .18 * (1 - abs(2 * f - 1)) - .05
+                tilt = 10 * (1 - 2 * f) if x1 >= x0 else -10 * (1 - 2 * f)
+                return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) rotate({tilt:.1f}deg) {squash(sy)}"
+        x, y = targets[-1][0] - fx0, targets[-1][1] - fy0
+        q = t - lands[-1]
+        sy = 1 + jelly(q, -.28, 0, 3.2, 9) - .25 * smooth((t - (t_out - .1)) / .1)
+        return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) {squash(sy)}"
+
+    css = bake("run", period, pose, fps=24, period=None)
+    css += bake("stomp", .7, lambda t: f"opacity:{.95 * math.exp(-5 * t):.2f};"
+                f"transform:translateY({-6 * jelly(t, 0, 1, 2.6, 6):.1f}px) scale({1 + .45 * math.exp(-7 * t):.3f})", period=period)
+    # 밟은 칸: 라임색 칸이 번쩍하며 톡 튐
+    out = ""
+    for (x, y), land, on in zip(targets, lands, lit):
+        if not on:
+            continue
+        out += (f'<rect x="{x - cell / 2:.1f}" y="{y - cell / 2:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="{LIME}" '
+                f'opacity="0"{play("stomp", period, T0 + land, True, (x, y))}/>')
+    # 사라질 때 반짝이
+    o, c = burst("rS", targets[-1][0], targets[-1][1] - 10, 10, 60, 4, [LIME, HOOD, GREEN_LT], T0 + t_out + .05, period)
+    out += o
+    css += c
+    # 캐릭터 그리기: 발끝이 칸 가운데에 오게. 테두리는 어두운 판색으로 한 칸 키워 깔기
+    left, topy = fx0 - sw / 2, fy0 - sh + 2
+
+    def cells(keys, grow=0.0):
+        return "".join(f"M{left + c * u - grow:.1f} {topy + r * u - grow:.1f}h{u + 2 * grow:.1f}v{u + 2 * grow:.1f}h{-u - 2 * grow:.1f}z"
+                       for r, row in enumerate(RUNNER) for c, ch in enumerate(row) if ch in keys)
+    sprite = f'<path d="{cells("glskhtd", 1.2)}" fill="{BG}"/>'
+    for key, col in RUNNER_COL.items():
+        sprite += f'<path d="{cells(key)}" fill="{col}"/>'
+    out += (f'<g opacity="0"{play("run", period, T0, True, (fx0, fy0 + 2))}>{sprite}</g>')
+    return out, css
+
+
 def build_activity(total, weeks):
     longest, now, best = streaks(weeks)
     h = 296
     css = ""
-    b = label(0, 20, "04", "활동", uid="lb4")
+    b = label(0, 20, "05", "활동", uid="lb4")
     stats = [(f"{total:,}", "지난 1년 기여"), (f"{now}일", "현재 연속"), (f"{longest}일", "최장 연속"),
              (f"{best[1]}", "하루 최다" + (f" · {best[0][5:].replace('-', '.')}" if best[0] else ""))]
     for i, (v, k) in enumerate(stats):
@@ -745,12 +889,18 @@ def build_activity(total, weeks):
     days = [c for w in weeks for c in w]
     mx = max([n for _, n in days] or [1]) or 1
     lastm = None
-    PA, SCAN, TS = 8, 2.4, 3.2      # 주기, 훑는 시간, 첫 스캔
-    css += bake("wave", 1.5, lambda t: f"transform:translateY({jelly(t, 0, 13, 1.5, 3.6):.1f}px) "
-                f"scaleY({1 + jelly(t, 0, -.04, 1.5, 3.6):.3f})", period=PA)
+    PA = 8
     css += bake("hopN", 1.6, jump(7, .5), period=PA)
+    targets = []                    # 캐릭터가 밟을 칸: 주마다 가장 많이 한 날
     for wi, w in enumerate(weeks[-53:]):
-        b += f'<g{play("wave", PA, TS + SCAN * wi * step / W, True, (wi * step, gy + 7 * step))}>'
+        b += "<g>"
+        top_day = max(w, key=lambda c: c[1])
+        if top_day[1] > 0:
+            wd = (dt.date.fromisoformat(top_day[0]).weekday() + 1) % 7
+            targets.append((wi * step + cell / 2, gy + wd * step + cell / 2, True))
+        elif wi % 3 == 0:   # 빈 구간은 몇 주씩 건너뛰며 지나감 (밟아도 안 빛남)
+            row = 3 if not targets else round((targets[-1][1] - gy - cell / 2) / step)
+            targets.append((wi * step + cell / 2, gy + row * step + cell / 2, False))
         ring = ""
         for d, n in w:
             wd = (dt.date.fromisoformat(d).weekday() + 1) % 7
@@ -768,11 +918,10 @@ def build_activity(total, weeks):
         if m != lastm and wi < 51:
             b += f'<g{st(a("fadeIn", .4, .5 + wi * .016, "ease-out"))}>{text(round(wi * step, 1), gy - 10, f"{m}월", 11, DIM, 500, MONO)}</g>'
             lastm = m
-    # 훑고 지나가는 스캔 라인
-    css += bake("scan", SCAN, lambda t: f"opacity:{.55 * smooth(t / .2) * smooth((SCAN - t) / .2):.2f};"
-                f"transform:translateX({W * t / SCAN:.1f}px)", fps=10, period=PA)
-    b += (f'<rect x="-3" y="{gy - 4}" width="3" height="{7 * step + 6:.0f}" rx="1.5" fill="{LIME}" opacity="0"'
-          f'{st(a("scan", PA, TS, "linear", True))}/>')
+    if targets:
+        o, c = grass_runner(targets, cell)
+        b += o
+        css += c
     ly = round(gy + 7 * step + 20)
     lg = text(0, ly + 9, "적음", 11, DIM, 500)
     for i, c in enumerate(RAMP):
@@ -789,7 +938,7 @@ def build_langs(langs):
     if rest > 0:
         top.append(("기타", rest))
     h = 84
-    b = label(0, 20, "05", "언어", uid="lb5")
+    b = label(0, 20, "06", "언어", uid="lb5")
     PL, TL = 6, 2.4
     css = (bake("stretch", 1.2, lambda t: f"transform:scale({1 - jelly(t, 1, 0, 1.8, 6):.3f},{1 + jelly(t, 0, .7, 1.8, 5):.3f})")
            + bake("bulge", 1.5, lambda t: f"transform:scaleY({1 + jelly(t, 0, 1.3, 1.8, 4):.3f})", period=PL)
@@ -810,6 +959,108 @@ def build_langs(langs):
               + text(f"{lx + 22 + tw(n, 13) * 1.05:.0f}", 80, pct, 12, MUTED, 400, MONO) + "</g>")
         lx += 22 + tw(n, 13) * 1.05 + tw(pct, 12) + 26
     return svg(h, b, "언어 비율: " + ", ".join(f"{n} {100 * v / tot:.0f}%" for n, v in top), css, panel=True)
+
+
+# ─────────────── 최근 활동 ───────────────
+def recent_items(names):
+    """공개 저장소의 최근 커밋(저장소마다 가장 최근 1개), 릴리스, 공개 전환을 모아 최신순으로.
+
+    이벤트 API는 커밋 메시지를 주지 않아서 커밋은 저장소마다 따로 읽음. 실패하면 None."""
+    items = []
+    ok = False
+    for n in names:
+        cs = api(f"repos/{USER}/{n}/commits?per_page=10")
+        if not isinstance(cs, list):
+            continue
+        ok = True
+        for c in cs:
+            who = c.get("author") or {}
+            cm = c.get("commit") or {}
+            if who.get("type") == "Bot" or "[bot]" in (cm.get("author") or {}).get("name", ""):
+                continue
+            msg = (cm.get("message") or "").split("\n")[0].strip()
+            if not msg or msg.startswith("Merge "):
+                continue
+            items.append(("commit", n, msg, (cm.get("committer") or {}).get("date", "")))
+            break
+    events = api(f"users/{USER}/events/public?per_page=100")
+    seen = set()
+    for e in events if isinstance(events, list) else []:
+        n = e.get("repo", {}).get("name", "").split("/")[-1]
+        kind = {"ReleaseEvent": "release", "PublicEvent": "public"}.get(e.get("type"))
+        if not kind or n not in names or (kind, n) in seen:
+            continue
+        p = e.get("payload") or {}
+        if kind == "release":
+            if p.get("action") != "published":
+                continue
+            r = p.get("release") or {}
+            msg = f"릴리스 {r.get('name') or r.get('tag_name') or '새 버전'}"
+        else:
+            msg = "저장소를 공개했어요"
+        seen.add((kind, n))
+        items.append((kind, n, msg, e.get("created_at", "")))
+    if not ok:
+        return None
+    items = [it for it in items if it[3]]
+    items.sort(key=lambda it: it[3], reverse=True)
+    out, used = [], set()
+    for it in items:            # 저장소마다 한 줄 (가장 최근 것)
+        if it[1] not in used:
+            used.add(it[1])
+            out.append(it)
+    return out[:5]
+
+
+def clip(s, size, width):
+    if tw(s, size) <= width:
+        return s
+    while s and tw(s + "…", size) > width:
+        s = s[:-1]
+    return s.rstrip() + "…"
+
+
+def build_recent(items):
+    """최근 활동 5줄. 줄마다 오른쪽에서 튕기며 들어오고, 8초마다 위에서 아래로 한 번씩 톡톡 밀림."""
+    row, top = 44, 52
+    h = top + row * len(items) + 4
+    PR, T0 = 8, 2.2
+    b = label(0, 20, "04", "최근 활동", uid="lb6")
+    css = (bake("rowIn", 1.2, lambda t: f"opacity:{min(1, t * 7):.2f};transform:translateX({jelly(t, 120, 0, 1.6, 6.5):.1f}px)")
+           + bake("rowNudge", 1.2, lambda t: f"transform:translateX({7 * jelly(t, 0, 1, 2.2, 5):.1f}px)", period=PR)
+           + bake("icoHop", 1.6, jump(8, .9), period=PR))
+    col1, col2 = 40, 236
+    # 왼쪽 세로줄: 위에서 아래로 그려짐
+    b += (f'<line x1="11" y1="{top + 8}" x2="11" y2="{top + row * (len(items) - 1) + 14}" stroke="{LINE}" stroke-width="2" '
+          f'pathLength="1" stroke-dasharray="1"{st(a("draw", .9, .3, OUT_))}/>')
+    for k, (kind, n, msg, when) in enumerate(items):
+        y = top + k * row
+        cy = y + 14
+        d = .35 + k * .11
+        if kind == "release":      # 태그 모양
+            ico = (f'<path d="M3 {cy - 6}h9l6 6l-6 6h-9z" fill="{LIME}"/><circle cx="7" cy="{cy}" r="1.8" fill="{BG}"/>')
+            mcol = HOOD
+        elif kind == "public":     # 열린 자물쇠
+            ico = (f'<rect x="4" y="{cy - 2}" width="14" height="10" rx="2" fill="{HOOD}"/>'
+                   f'<path d="M7 {cy - 2}v-3a4 4 0 0 1 8 -1" fill="none" stroke="{HOOD}" stroke-width="2" stroke-linecap="round"/>')
+            mcol = HOOD
+        else:                      # 커밋 점
+            ico = f'<circle cx="11" cy="{cy}" r="7" fill="{BG}" stroke="{GREEN}" stroke-width="2.5"/><circle cx="11" cy="{cy}" r="2.5" fill="{GREEN_LT}"/>'
+            mcol = MUTED
+        if k == 0:                 # 가장 최근 줄: 파동
+            b += (f'<circle cx="11" cy="{cy}" r="8" fill="none" stroke="{LIME}" stroke-width="1.5" class="fb"'
+                  f'{st(a("ring", 2.2, d + 1, "ease-out", True))}/>')
+        b += (f'<g class="fb"{st(a("pop", .5, d, SNAP2))}><g{play("icoHop", PR, T0 + k * .12, True, (11, cy + 8))}>{ico}</g></g>')
+        when_s = ago(kst_date(when))
+        line = (text(col1, cy + 5, clip(n, 12, col2 - col1 - 12), 12, GREEN_LT, 600, MONO)
+                + text(col2, cy + 5, clip(msg, 14, W - col2 - 90), 14, mcol, 500 if kind != "commit" else 400)
+                + text(W, cy + 5, when_s, 12, DIM, 500, SANS, "end"))
+        b += f'<g{play("rowIn", 1.2, d + .05)}><g{play("rowNudge", PR, T0 + k * .12)}>{line}</g></g>'
+        if k < len(items) - 1:
+            b += (f'<line x1="{col1}" y1="{y + row - 8}" x2="{W}" y2="{y + row - 8}" stroke="{LINE}" class="fl"'
+                  f'{st(a("growX", .7, d + .15, OUT_))}/>')
+    alt = "최근 활동: " + " · ".join(f"{n} {m}" for _, n, m, _ in items)
+    return svg(h, b, alt, css, panel=True)
 
 
 # ─────────────── 디스코드 버튼 ───────────────
@@ -941,6 +1192,8 @@ def build_readme(cards):
 
 <br/>
 
+<img src="field/recent.svg" width="100%" alt="최근 활동"/>
+
 <img src="field/activity.svg" width="100%" alt="최근 1년 기여 그래프"/>
 
 <img src="field/langs.svg" width="100%" alt="언어 비율"/>
@@ -951,7 +1204,10 @@ def build_readme(cards):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    repos = api(f"users/{USER}/repos?per_page=100&sort=pushed") or []
+    repos = api(f"users/{USER}/repos?per_page=100&sort=pushed")
+    if not isinstance(repos, list) or not repos:
+        print("GitHub API를 못 읽어서 이번엔 그리지 않음 (어제 그림 유지)")
+        return
     info = {r["name"]: r for r in repos if isinstance(r, dict) and not r.get("fork") and r["name"] != USER
             and r["name"] not in HIDE}
     known = [n for n, *_ in SHOW]
@@ -959,7 +1215,8 @@ def main():
     meta = {n: (d, lang) for n, d, lang in SHOW}
     rows = [(n, meta.get(n, (info.get(n, {}).get("description") or "", ""))[0],
              info.get(n, {}).get("language") or meta.get(n, ("", ""))[1], info.get(n, {}).get("stargazers_count", 0),
-             n in info) for n in names]
+             n in info, info.get(n, {}).get("forks_count", 0),
+             kst_date(info[n]["pushed_at"]) if n in info and info[n].get("pushed_at") else None) for n in names]
     top_star = max(rows, key=lambda r: r[3])[0] if rows and max(r[3] for r in rows) > 0 else None
     OUT.mkdir(exist_ok=True)
     total, weeks = contributions_public() or contributions()
@@ -967,10 +1224,13 @@ def main():
              "discord.svg": build_discord(), "title-repos.svg": build_title("03", "저장소"),
              "zip-logo.svg": build_zip_logo(),  # 단독 배포용 (다른 README에서 링크로 바로 씀)
              "activity.svg": build_activity(total, weeks), "langs.svg": build_langs(languages([n for n in names if n in info]))}
-    for i, (n, d, lang, st_, public) in enumerate(rows, 1):
+    recent = recent_items([n for n in names if n in info])
+    if recent:   # 못 읽으면 어제 그림을 그대로 둠
+        files["recent.svg"] = build_recent(recent)
+    for i, (n, d, lang, st_, public, forks, pushed) in enumerate(rows, 1):
         tag = "SOON" if not public else "NOW" if n == "Bidulgi-Engine" else ("POPULAR" if n == top_star else "")
         wide = len(rows) % 2 == 1 and i == len(rows)
-        files[f"repo-{n}.svg"] = build_card(i, n, d, lang, st_, tag, HW if wide else CW)
+        files[f"repo-{n}.svg"] = build_card(i, n, d, lang, st_, tag, HW if wide else CW, forks, pushed)
     for old in OUT.glob("repo-*.svg"):
         if old.name not in files:
             old.unlink()
