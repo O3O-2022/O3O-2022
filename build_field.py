@@ -798,17 +798,46 @@ RUNNER = [  # 털뭉치 도트: 보내 준 도트 그림을 폭 24칸으로 줄�
 RUNNER_COL = {"T": "#c43e68", "a": "#ecf6fc", "b": "#d6e9f8", "c": "#bad4ec", "d": "#96b4d4", "e": "#6e8caf", "g": "#848488", "h": "#805c3a", "j": "#1e2434", "k": "#aa8254", "m": "#461828", "p": "#f696b2", "t": "#e8688e"}
 
 
-def grass_runner(targets, cell, u=1.05, T0=2.4):
-    """잔디 위를 뛰어다니는 캐릭터. targets는 밟을 칸 가운데 (x, y) 목록, 왼쪽부터.
+SNACK = [  # 하트 얹은 간식 쿠키 도트 (보내 준 그림을 13칸으로 다시 찍음): o 테두리, c/C 쿠키, w/v 아이싱, r/R/p 하트
+    "...oooooo....",
+    ".oowwwwwwwoo.",
+    "owwwwwwwwwwvo",
+    "owwwrpwrrwwvo",
+    "owwwrrrrrwwvo",
+    "ocwwvrrrRvwwo",
+    "occwwvRRvwvco",
+    "occwcwvwcwcCo",
+    "occccwccwcCCo",
+    ".occcCcCcCCo.",
+    "..ooCCCo.oo..",
+    "....ooo......",
+]
+SNACK_COL = {"o": "#4a2416", "c": "#d99a52", "C": "#a9662e", "w": "#fafaff", "v": "#cfd0ea",
+             "r": "#e0202e", "R": "#93101e", "p": "#ff9aa6"}
 
-    흐름: 첫 칸에 위에서 떨어짐 → 칸에서 칸으로 통통 (멀리 갈수록 높고 오래) → 밟은 칸은 라임색으로 번쩍하며 튐
-          → 마지막 칸에서 크게 뛰어 위로 사라지며 반짝이 → 잠깐 쉬고 처음부터."""
+
+def pixel_paths(grid, cols, left, top, u, outline=None, grow=.9):
+    """도트 격자를 색마다 path 하나로. outline을 주면 한 칸 키운 테두리를 뒤에 깖."""
+    def cells(keys, g=0.0):
+        return "".join(f"M{left + c * u - g:.1f} {top + r * u - g:.1f}h{u + 2 * g:.1f}v{u + 2 * g:.1f}h{-u - 2 * g:.1f}z"
+                       for r, row in enumerate(grid) for c, ch in enumerate(row) if ch in keys)
+    out = f'<path d="{cells("".join(cols), grow)}" fill="{outline}"/>' if outline else ""
+    return out + "".join(f'<path d="{cells(k)}" fill="{v}"/>' for k, v in cols.items())
+
+
+def grass_runner(targets, cell, u=1.05, T0=2.4):
+    """잔디 위에서 포로가 간식을 쫓아감. targets는 밟을 칸 가운데 (x, y, 빛남) 목록, 왼쪽부터.
+
+    흐름: 간식이 둘째 칸에 먼저 톡 떨어지고, 포로가 첫 칸에 떨어짐
+          → 간식은 늘 한 칸 앞에서, 포로가 뛰기 직전에 먼저 가볍게 튀어 달아남 → 포로는 묵직하게 따라 뜀 (밟은 칸은 번쩍)
+          → 마지막 칸에서 따라잡아 덥석: 부스러기와 하트가 튐, 오물오물 씹음 → 신나서 뛰어올라 사라짐 → 쉬고 처음부터."""
     if len(targets) > 48:      # 너무 길면 고르게 솎음
         k = len(targets) / 48
         targets = [targets[round(i * k)] for i in range(48)] + [targets[-1]]
     lit = [t[2] for t in targets]
     targets = [(x, y) for x, y, _ in targets]
-    GROUND, IN, OUT = .13, .5, .6
+    n = len(targets)
+    GROUND, IN, OUT, CHOMP, LEAD, EARLY = .13, .5, .6, 1.0, .12, .4
     hops = []                  # (출발 시각, 비행 시간, 높이)
     t = IN + GROUND
     for (x0, y0), (x1, y1) in zip(targets, targets[1:]):
@@ -816,12 +845,16 @@ def grass_runner(targets, cell, u=1.05, T0=2.4):
         dur = .24 + .0035 * min(dist, 120)
         hops.append((t, dur, 9 + min(dist, 120) * .12))
         t += dur + GROUND
-    t_out = t
+    lands = [IN] + [s + d for s, d, _ in hops]     # 포로가 각 칸에 닿는 시각
+    eat = lands[-1]
+    t_out = eat + (CHOMP if n > 1 else GROUND)
     period = t_out + OUT + 1.6
-    lands = [IN] + [s + d for s, d, _ in hops]     # 각 칸에 닿는 시각
 
     fx0, fy0 = targets[0]
     sw, sh = len(RUNNER[0]) * u, len(RUNNER) * u
+
+    def at(k):
+        return targets[k][0] - fx0, targets[k][1] - fy0
 
     def pose(t):
         if t < IN:                                  # 위에서 떨어짐
@@ -830,14 +863,14 @@ def grass_runner(targets, cell, u=1.05, T0=2.4):
             if p < .6:
                 return f"opacity:{min(1, f * 3):.2f};transform:translate(0px,{-70 * (1 - f * f):.1f}px) {squash(1.15)}"
             return f"opacity:1;transform:translate(0px,0px) {squash(1 + jelly(t - .6 * IN, -.3, 0, 3, 7))}"
-        if t >= t_out:                              # 크게 뛰어 사라짐
+        if t >= t_out:                              # 신나서 뛰어올라 사라짐
             q = (t - t_out) / OUT
-            x, y = targets[-1][0] - fx0, targets[-1][1] - fy0
-            return (f"opacity:{1 - smooth((q - .55) / .45):.2f};transform:translate({x + 30 * q:.1f}px,"
-                    f"{y - 120 * q + 40 * q * q:.1f}px) rotate({-200 * q:.0f}deg) {squash(1.2)}")
+            x, y = at(n - 1)
+            return (f"opacity:{1 - smooth((q - .55) / .45):.2f};transform:translate({x + 24 * q:.1f}px,"
+                    f"{y - 110 * q + 30 * q * q:.1f}px) rotate({-14 * q:.0f}deg) {squash(1.18)}")
         for k, (s, d, hgt) in enumerate(hops):
             if t < s:                               # 칸 위에 서 있음: 착지 출렁 + 다음 도약 준비
-                x, y = targets[k][0] - fx0, targets[k][1] - fy0
+                x, y = at(k)
                 q = t - lands[k]
                 sy = 1 + jelly(q, -.28, 0, 3.2, 9) - .18 * smooth((t - (s - .07)) / .07)
                 return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) {squash(sy)}"
@@ -849,9 +882,10 @@ def grass_runner(targets, cell, u=1.05, T0=2.4):
                 sy = 1 + .18 * (1 - abs(2 * f - 1)) - .05
                 tilt = 10 * (1 - 2 * f) if x1 >= x0 else -10 * (1 - 2 * f)
                 return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) rotate({tilt:.1f}deg) {squash(sy)}"
-        x, y = targets[-1][0] - fx0, targets[-1][1] - fy0
-        q = t - lands[-1]
-        sy = 1 + jelly(q, -.28, 0, 3.2, 9) - .25 * smooth((t - (t_out - .1)) / .1)
+        x, y = at(n - 1)                            # 덥석 물고 오물오물
+        q = t - eat
+        chew = .1 * math.sin(2 * math.pi * 6 * q) * math.exp(-2.5 * q) if q > .18 else 0
+        sy = 1 + jelly(q, -.4, 0, 3.2, 8) + chew - .25 * smooth((t - (t_out - .1)) / .1)
         return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) {squash(sy)}"
 
     css = bake("run", period, pose, fps=24, period=None)
@@ -864,20 +898,63 @@ def grass_runner(targets, cell, u=1.05, T0=2.4):
             continue
         out += (f'<rect x="{x - cell / 2:.1f}" y="{y - cell / 2:.1f}" width="{cell}" height="{cell}" rx="2.5" fill="{LIME}" '
                 f'opacity="0"{play("stomp", period, T0 + land, True, (x, y))}/>')
+
+    # ── 간식: 늘 한 칸 앞에서, 포로보다 먼저 가볍게 튐 ──
+    if n > 1:
+        s_hops = []            # (출발, 비행 시간, 높이, 출발 칸)
+        for k, (s, d, hgt) in enumerate(hops):
+            if k + 2 < n:
+                s_hops.append((s - LEAD, max(.2, d * .72), 5 + hgt * .5, k + 1))
+        sx0, sy0 = targets[1]
+
+        def spos(k):
+            return targets[k][0] - sx0, targets[k][1] - sy0
+
+        def snack_pose(tt):
+            t = tt - EARLY                          # 포로보다 EARLY초 먼저 시작
+            if t >= eat - .03:                      # 먹힘
+                return "opacity:0;transform:translate(0px,0px)"
+            if t < -EARLY + .32:                    # 위에서 톡 떨어짐
+                f = min(1, tt / .32)
+                return f"opacity:{min(1, f * 3):.2f};transform:translate(0px,{-50 * (1 - f * f):.1f}px) {squash(1.1)}"
+            here, landed = 1, -EARLY + .32
+            for s, d, hgt, k in s_hops:
+                if t < s:
+                    break
+                if t < s + d:                       # 가볍게 날아감 (살짝 돌면서)
+                    f = (t - s) / d
+                    (x0, y0), (x1, y1) = spos(k), spos(k + 1)
+                    x, y = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f - hgt * 4 * f * (1 - f)
+                    return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) rotate({25 * math.sin(math.pi * f):.0f}deg)"
+                here, landed = k + 1, s + d
+            x, y = spos(here)                       # 기다림: 착지 출렁 + 놀리듯 살랑
+            q = t - landed
+            sway = 7 * math.sin(2 * math.pi * 1.6 * q) * (1 - math.exp(-3 * q))
+            return f"opacity:1;transform:translate({x:.1f}px,{y:.1f}px) rotate({sway:.1f}deg) {squash(1 + jelly(q, -.3, 0, 3.4, 8))}"
+
+        css += bake("snack", period, snack_pose, fps=24)
+        su = 1.0
+        snw, snh = len(SNACK[0]) * su, len(SNACK) * su
+        out += (f'<g opacity="0"{play("snack", period, T0 - EARLY, True, (sx0, sy0 + 2))}>'
+                f'{pixel_paths(SNACK, SNACK_COL, sx0 - snw / 2, sy0 - snh + 2, su, BG)}</g>')
+        # 먹는 순간: 부스러기 + 하트가 떠오름
+        ex, ey = targets[-1]
+        o, c = burst("eatC", ex + 6, ey - 8, 9, 34, 2.6, [SNACK_COL["c"], SNACK_COL["w"], SNACK_COL["C"]], T0 + eat, period, dur=.7)
+        out += o
+        css += c
+        css += bake("heartUp", 1.3, lambda t: f"opacity:{min(1, t * 10) * (1 - smooth((t - .8) / .5)):.2f};"
+                    f"transform:translate({4 * math.sin(2 * math.pi * 1.5 * t):.1f}px,{-30 * (1 - math.exp(-3 * t)):.1f}px) "
+                    f"scale({1 + .6 * jelly(t, 0, 1, 2.5, 6):.3f})", period=period)
+        heart = [".rr.rr.", "rprrrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r..."]
+        out += (f'<g opacity="0"{play("heartUp", period, T0 + eat + .15, True, (ex, ey - 22))}>'
+                f'{pixel_paths(heart, {"r": SNACK_COL["r"], "p": SNACK_COL["p"]}, ex - 4.2, ey - 26, 1.2, BG, .8)}</g>')
     # 사라질 때 반짝이
     o, c = burst("rS", targets[-1][0], targets[-1][1] - 10, 10, 60, 4, [LIME, HOOD, GREEN_LT], T0 + t_out + .05, period)
     out += o
     css += c
-    # 캐릭터 그리기: 발끝이 칸 가운데에 오게. 테두리는 어두운 판색으로 한 칸 키워 깔기
-    left, topy = fx0 - sw / 2, fy0 - sh + 2
-
-    def cells(keys, grow=0.0):
-        return "".join(f"M{left + c * u - grow:.1f} {topy + r * u - grow:.1f}h{u + 2 * grow:.1f}v{u + 2 * grow:.1f}h{-u - 2 * grow:.1f}z"
-                       for r, row in enumerate(RUNNER) for c, ch in enumerate(row) if ch in keys)
-    sprite = f'<path d="{cells("".join(RUNNER_COL), .9)}" fill="{BG}"/>'
-    for key, col in RUNNER_COL.items():
-        sprite += f'<path d="{cells(key)}" fill="{col}"/>'
-    out += (f'<g opacity="0"{play("run", period, T0, True, (fx0, fy0 + 2))}>{sprite}</g>')
+    # 포로: 발끝이 칸 가운데에 오게
+    out += (f'<g opacity="0"{play("run", period, T0, True, (fx0, fy0 + 2))}>'
+            f'{pixel_paths(RUNNER, RUNNER_COL, fx0 - sw / 2, fy0 - sh + 2, u, BG)}</g>')
     return out, css
 
 
