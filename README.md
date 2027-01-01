@@ -20,7 +20,7 @@
 <p><a href="https://github.com/O3O-2022/FilmCraft-GPU"><img src="field/repo-FilmCraft-GPU.svg" width="49%" alt="FilmCraft-GPU: FilmCraft 내보내기를 GPU 렌더러 + NVENC로 빠르고 안정적으로. 검증과 벤치마크까지"/></a>&nbsp;<a href="https://github.com/O3O-2022/MiSide-PeaceMode"><img src="field/repo-MiSide-PeaceMode.svg" width="49%" alt="MiSide-PeaceMode: MiSide 비공식 평화 모드 (BepInEx 플러그인)"/></a></p>
 <p><a href="https://github.com/O3O-2022/AnimeFlow"><img src="field/repo-AnimeFlow.svg" width="49%" alt="AnimeFlow: RIFE 프레임 보간으로 애니메이션을 부드럽게"/></a>&nbsp;<a href="https://github.com/O3O-2022/PeoplePlayground-Korean"><img src="field/repo-PeoplePlayground-Korean.svg" width="49%" alt="PeoplePlayground-Korean: People Playground 비공식 한국어 패치"/></a></p>
 <p><a href="https://github.com/O3O-2022/Workspace-2.0"><img src="field/repo-Workspace-2.0.svg" width="49%" alt="Workspace-2.0: Claude Code 서브세션을 알맞은 모델에 나눠 주는 스킬"/></a>&nbsp;<a href="https://github.com/O3O-2022/FLowstate"><img src="field/repo-FLowstate.svg" width="49%" alt="FLowstate: Claude와 대화하면서 FL Studio로 음악을 만드는 MCP 서버"/></a></p>
-<p><a href="https://github.com/O3O-2022/AutoTra"><img src="field/repo-AutoTra.svg" width="100%" alt="AutoTra: 영상 속 글자(자막·표지판·제목)를 AI로 찾아 자연스러운 번역문으로 바꿔 넣는 도구"/></a></p>
+<p><a href="https://github.com/O3O-2022/Capsule-Mannequin"><img src="field/repo-Capsule-Mannequin.svg" width="49%" alt="Capsule-Mannequin: Rigged humanoid mannequin for Blender, Unreal, Unity, Godot and the web. 63 bones, 3 LODs, poses as text. CC0. 단순한 사람 모양 마네킹"/></a>&nbsp;<a href="https://github.com/O3O-2022/AutoTra"><img src="field/repo-AutoTra.svg" width="49%" alt="AutoTra: 영상 속 글자(자막·표지판·제목)를 AI로 찾아 자연스러운 번역문으로 바꿔 넣는 도구"/></a></p>
 
 <br/>
 
